@@ -1,0 +1,28 @@
+schema: spec-driven
+
+context: |
+  Project: Starter Repository
+  Language: zh
+  All artifacts must be written in zh.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+  openspec/specs is the normative source of truth for observable behavior.
+  The repository root is the directly usable project skeleton and must not hard-code a business project path.
+  Orca coordinates supervised execution but does not replace specification review.
+
+rules:
+  proposal:
+    - 明确目标、非目标、能力路径和受影响 workspace
+  specs:
+    - 每项 Requirement 至少包含一个可验证的 Scenario
+    - 只描述可观察行为，不写实现步骤
+  tasks:
+    - 每组任务包含验证方式和完成证据
+
+operations:
+  apply:
+    guidance:
+      - 保留用户已有内容，不越过任务 workspace
+      - 记录实际运行的验证命令与结果
+  archive:
+    guidance:
+      - 仅在实现、测试和 coordinator 验收后归档

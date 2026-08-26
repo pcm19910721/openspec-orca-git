@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "portfolio": {
+    "id": "sample-platform",
+    "name": "示例平台（脱敏）",
+    "docsEntry": "docs/README.md"
+  },
+  "workspaces": [
+    {
+      "id": "coordination-root",
+      "kind": "folder",
+      "path": ".",
+      "roles": ["owner", "coordinator", "reviewer"],
+      "docsEntry": "docs/README.md",
+      "validation": [
+        {
+          "name": "规则母版测试",
+          "command": ["python", "-m", "unittest", "discover", "-s", "tests", "-v"],
+          "cwd": "."
+        },
+        {
+          "name": "OpenSpec 严格校验",
+          "command": ["openspec", "validate", "--all", "--strict", "--no-interactive"],
+          "cwd": "."
+        }
+      ]
+    },
+    {
+      "id": "service-a",
+      "kind": "repository",
+      "path": "repos/service-a",
+      "roles": ["worker", "reviewer"],
+      "docsEntry": "docs/README.md",
+      "validation": [
+        {
+          "name": "服务测试（占位命令）",
+          "command": ["python", "-m", "unittest"],
+          "cwd": "."
+        }
+      ]
+    },
+    {
+      "id": "product-docs",
+      "kind": "folder",
+      "path": "shared/product-docs",
+      "roles": ["owner", "reviewer"],
+      "docsEntry": "README.md",
+      "validation": []
+    }
+  ]
+}

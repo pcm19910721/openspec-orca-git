@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "portfolio": {
+    "id": "current-project",
+    "name": "当前项目",
+    "docsEntry": "docs/README.md"
+  },
+  "workspaces": [
+    {
+      "id": "project-root",
+      "kind": "repository",
+      "path": ".",
+      "roles": ["owner", "coordinator", "worker", "reviewer"],
+      "docsEntry": "docs/README.md",
+      "validation": [
+        {
+          "name": "OpenSpec 严格校验",
+          "command": ["openspec", "validate", "--all", "--strict", "--no-interactive"],
+          "cwd": "."
+        },
+        {
+          "name": "Orca 自动化单元测试",
+          "command": ["python", "-m", "unittest", "discover", "-s", "tests", "-p", "test_orca_automation_*.py", "-v"],
+          "cwd": "."
+        }
+      ]
+    }
+  ]
+}

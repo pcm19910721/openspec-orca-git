@@ -1,0 +1,215 @@
+"""Deterministic supervised Orca lifecycle; validation remains coordinator-owned."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+
+from .client import CommandError, ProcessClient
+from .contract import TaskContract, topological
+from .gate import GateReport, inspect_worktree
+
+
+@dataclass(frozen=True)
+class TaskExecution:
+    task_id: str
+    orca_task_id: str
+    dispatch_id: str
+    worktree_id: str
+    worktree_path: str
+    gate: Optional[GateReport]
+    errors: Tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class PipelineReport:
+    run_id: str
+    tasks: Tuple[TaskExecution, ...]
+    errors: Tuple[str, ...]
+
+    @property
+    def ok(self) -> bool:
+        return not self.errors and all(not item.errors for item in self.tasks)
+
+    def as_dict(self) -> Dict[str, Any]:
+        return {
+            "ok": self.ok, "runId": self.run_id, "errors": list(self.errors),
+            "tasks": [
+                {
+                    "taskId": item.task_id, "orcaTaskId": item.orca_task_id,
+                    "dispatchId": item.dispatch_id, "worktreeId": item.worktree_id,
+                    "worktreePath": item.worktree_path,
+                    "gate": item.gate.as_dict() if item.gate else None,
+                    "errors": list(item.errors),
+                }
+                for item in self.tasks
+            ],
+        }
+
+
+def _id(value: Dict[str, Any], entity: str) -> str:
+    nested = value.get(entity)
+    if isinstance(nested, dict) and isinstance(nested.get("id"), str):
+        return nested["id"]
+    direct = value.get(entity + "Id")
+    if isinstance(direct, str):
+        return direct
+    if entity in ("run", "task") and isinstance(value.get("id"), str):
+        return value["id"]
+    return ""
+
+
+def _worktree(value: Dict[str, Any]) -> Tuple[str, str]:
+    nested = value.get("worktree")
+    if isinstance(nested, dict):
+        worktree_id = nested.get("id") or nested.get("worktreeId")
+        path = nested.get("path") or nested.get("worktreePath")
+        if isinstance(worktree_id, str) and isinstance(path, str):
+            return worktree_id, path
+    for child in value.values():
+        if isinstance(child, dict):
+            found = _worktree(child)
+            if all(found):
+                return found
+    return "", ""
+
+
+def _events(value: Any) -> Iterable[Dict[str, Any]]:
+    if isinstance(value, dict):
+        if value.get("type") in ("worker_done", "question", "escalation"):
+            yield value
+        for child in value.values():
+            yield from _events(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _events(child)
+
+
+def _field(message: Dict[str, Any], name: str) -> Any:
+    if name in message:
+        return message[name]
+    payload = message.get("payload")
+    return payload.get(name) if isinstance(payload, dict) else None
+
+
+def _matching_event(value: Dict[str, Any], task_id: str, dispatch_id: str) -> Optional[Dict[str, Any]]:
+    for message in _events(value):
+        message_task = _field(message, "taskId")
+        message_dispatch = _field(message, "dispatchId")
+        if message_task in (None, task_id) and message_dispatch in (None, dispatch_id):
+            return message
+    return None
+
+
+def _delivery_id(value: Dict[str, Any]) -> str:
+    delivery = value.get("delivery")
+    if isinstance(delivery, dict):
+        found = delivery.get("id") or delivery.get("deliveryId")
+        if isinstance(found, str):
+            return found
+    found = value.get("deliveryId")
+    return found if isinstance(found, str) else ""
+
+
+def execute_tasks(
+    client: ProcessClient,
+    tasks: Sequence[TaskContract],
+    workspace: Path,
+    gate_check: Callable[[ProcessClient, TaskContract, str], GateReport] = inspect_worktree,
+    on_verified: Optional[Callable[[TaskContract, str, str, GateReport], None]] = None,
+    max_attempts: int = 3,
+    max_waits: int = 4,
+    wait_timeout_ms: int = 900000,
+) -> PipelineReport:
+    ordered = topological(tasks)
+    objective = "; ".join(task.objective for task in ordered)
+    try:
+        run_id = _id(client.orca(["orchestration", "run-create", "--objective", objective]), "run")
+    except CommandError as exc:
+        return PipelineReport("", (), ("cannot create Orca Run: %s" % exc,))
+    if not run_id:
+        return PipelineReport("", (), ("Orca run-create response has no Run ID",))
+
+    results: List[TaskExecution] = []
+    orca_ids: Dict[str, str] = {}
+    for task in ordered:
+        args = ["orchestration", "task-create", "--spec", task.source.read_text(encoding="utf-8")]
+        dependencies = [orca_ids[item] for item in task.depends_on]
+        if dependencies:
+            args += ["--deps", json.dumps(dependencies)]
+        try:
+            orca_task_id = _id(client.orca(args), "task")
+        except CommandError as exc:
+            return PipelineReport(run_id, tuple(results), ("cannot create Orca Task %s: %s" % (task.task_id, exc),))
+        if not orca_task_id:
+            return PipelineReport(run_id, tuple(results), ("task-create response has no Task ID",))
+        orca_ids[task.task_id] = orca_task_id
+
+        retry_of = ""
+        for attempt in range(1, max_attempts + 1):
+            start_args = [
+                "orchestration", "worker-start", "--task", orca_task_id,
+                "--worktree", "new-child", "--name", "%s-a%s" % (task.task_id, attempt),
+                "--agent", task.agent, "--setup", "run",
+            ]
+            if retry_of:
+                start_args += ["--retry-of", retry_of]
+            try:
+                started = client.orca(start_args)
+                dispatch_id = _id(started, "dispatch")
+            except CommandError as exc:
+                results.append(TaskExecution(task.task_id, orca_task_id, "", "", "", None, (str(exc),)))
+                return PipelineReport(run_id, tuple(results), ("worker-start failed",))
+            if not dispatch_id:
+                return PipelineReport(run_id, tuple(results), ("worker-start response has no Dispatch ID",))
+
+            event = None
+            delivery_id = ""
+            for _ in range(max_waits):
+                delivery = client.orca([
+                    "orchestration", "check", "--wait", "--types",
+                    "worker_done,escalation,question", "--timeout-ms", str(wait_timeout_ms),
+                ], timeout=max(60, wait_timeout_ms // 1000 + 30))
+                event = _matching_event(delivery, orca_task_id, dispatch_id)
+                if event:
+                    delivery_id = _delivery_id(delivery)
+                    break
+            if not event:
+                results.append(TaskExecution(task.task_id, orca_task_id, dispatch_id, "", "", None, ("wait limit reached; worker retained",)))
+                return PipelineReport(run_id, tuple(results), ("worker did not settle",))
+            if event.get("type") in ("question", "escalation"):
+                results.append(TaskExecution(task.task_id, orca_task_id, dispatch_id, "", "", None, ("worker requires coordinator decision",)))
+                return PipelineReport(run_id, tuple(results), ("automatic execution paused for decision",))
+            if not delivery_id:
+                return PipelineReport(run_id, tuple(results), ("Orca Delivery has no acknowledgment ID",))
+
+            outcome = _field(event, "outcome")
+            if outcome != "succeeded":
+                client.orca(["orchestration", "worker-release", "--dispatch", dispatch_id])
+                client.orca(["orchestration", "check", "--ack", delivery_id])
+                retry_of = dispatch_id
+                if attempt == max_attempts:
+                    results.append(TaskExecution(task.task_id, orca_task_id, dispatch_id, "", "", None, ("worker failed after %s attempts" % attempt,)))
+                    return PipelineReport(run_id, tuple(results), ("attempt budget exhausted",))
+                continue
+
+            shown = client.orca(["orchestration", "worker-show", "--dispatch", dispatch_id])
+            worktree_id, worktree_path = _worktree(shown)
+            if not worktree_id or not worktree_path:
+                results.append(TaskExecution(task.task_id, orca_task_id, dispatch_id, "", "", None, ("worker-show has no worktree identity",)))
+                return PipelineReport(run_id, tuple(results), ("cannot inspect worker worktree",))
+            gate = gate_check(client, task, worktree_path)
+            errors = () if gate.ok else ("independent gate failed",)
+            client.orca(["orchestration", "worker-release", "--dispatch", dispatch_id])
+            try:
+                if gate.ok and on_verified:
+                    on_verified(task, worktree_path, worktree_id, gate)
+            finally:
+                client.orca(["orchestration", "check", "--ack", delivery_id])
+            results.append(TaskExecution(task.task_id, orca_task_id, dispatch_id, worktree_id, worktree_path, gate, errors))
+            if errors:
+                return PipelineReport(run_id, tuple(results), errors)
+            break
+    return PipelineReport(run_id, tuple(results), ())
