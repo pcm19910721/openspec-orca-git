@@ -19,7 +19,7 @@
           "cwd": "."
         },
         {
-          "name": "Orca 自动化单元测试",
+          "name": "Orca 项目门禁单元测试",
           "command": ["python", "-m", "unittest", "discover", "-s", "tests", "-p", "test_orca_automation_*.py", "-v"],
           "cwd": "."
         }

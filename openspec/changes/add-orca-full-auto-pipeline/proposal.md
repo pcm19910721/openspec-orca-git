@@ -1,29 +1,29 @@
 ## Why
 
-当前项目已经具备 OpenSpec、Scope Lock 与纯决策合同，但实际执行仍需人工创建 Orca Run/Task、启动 worker、收集结果和验收，无法满足“输入规格后由 Orca 机械化完成隔离执行与验证闭环”的目标。需要增加一个直接调用已安装 Orca CLI 公共命令、默认安全且可审计的自动执行入口，同时淘汰把角色扮演或自报完成当作执行证据的做法。
+当前项目外部的 Python pipeline 重复实现了 Orca 已经拥有的 Task/Dispatch 对账、消息等待、重试、release 和资源恢复。真实运行中，首次 `worker-start` 已成功且 Dispatch 已收到 `worker_done`，本地 pipeline 却因错误解析 `message.payload` 再次启动 worker，最终得到 Orca 正确返回的 `task_not_startable`。这证明运行资源状态必须由 Orca 原生模型唯一持有，项目代码只应实施可重复验证的规格、范围、测试与 Git 门禁。
 
 ## What Changes
 
-- 新增机器可读的流水线合同，约束目标 workspace、worker、Task Spec、依赖、重试、验证和合流权限。
-- 新增 Orca 自动执行入口，使用真实的 `run-create`、`task-create`、`worker-start`、`check`、`worker-show` 与 `worker-release` 生命周期。
-- 新增独立验收门禁：验证 Git 基线和工作区、Scope Lock、3-5-300、worker 结果以及 coordinator 实际执行的验证命令。
-- 默认只做预检；创建 worktree、启动代理、提交、合流或清理必须由显式执行选项授权，失败时保留可诊断现场。
-- 将 Orca 从“可选人工协调说明”提升为本能力的实际执行依赖；OpenSpec 和 Task Spec 仍是行为与边界事实源。
-- **BREAKING**：自动执行不再依赖或扩展 BMAD 式角色流程，也不以旧纯决策状态机的 `DONE` 结果冒充外部执行完成。
+- 将 Orca Run、Task、Dispatch、Worker、Terminal 与 Worktree 的身份、状态、重试、release 和恢复确立为运行态唯一事实源。
+- **BREAKING**：整体退役 `tools/orca_automation/pipeline.py` 及其 fake lifecycle 测试；禁止新增本地 attempt 计数、资源映射、递归事件猜测或可反向控制流程的 ledger。
+- 项目 CLI 仅保留确定性 `check`、`gate`、`integrate`：分别验证前置合同/基线、精确 Orca worktree 的范围与测试、以及 commit/OpenSpec archive/严格校验/本地安全合流。
+- coordinator 在读取当前版本 `orca-cli` 指南后直接调用 Orca 公共命令；断点恢复仅查询 Orca Run/Task/Dispatch/Worker/Worktree，再决定 retry-of、stop/abandon、worker-release 或精确 worktree 清理。
+- 成功链路固定为规格与 Task Spec、Orca 原生派发、worker_done、项目 gate、commit 与 OpenSpec archive/validate、master 本地合流、worker-release、`orca worktree rm` 完整精确 ID。
+- 失败链路不得修改 master、归档 change 或删除 worktree，并保留 Orca 资源供新会话仅凭原生状态恢复。
 
 ## Capabilities
 
 ### New Capabilities
 
-- `orca-automation`: 定义基于 Orca 公共 CLI 的规格驱动自动编排、隔离 worker 生命周期、独立验证门禁和受控合流行为。
+- `orca-automation`：定义 Orca 原生生命周期与项目确定性门禁之间的边界、成功链路和失败恢复语义。
 
 ### Modified Capabilities
 
-- `project-governance`: 将 Orca 从人工监督流程说明更新为可预检、可显式执行且由独立验证门禁约束的自动化入口。
+- `project-governance`：要求 coordinator 直接使用 Orca 原生资源，不再使用 Python pipeline 管理生命周期。
 
 ## Impact
 
 - 受影响 workspace：`project-root`。
-- 新增 `types/` 下的流水线强类型合同、`tools/` 下的 Orca 自动执行器、`tests/` 下的定向测试及 `specs/active/` 机器可读 Task Spec。
-- 更新运行文档、项目检查入口与模板文件；继续只使用 Python 标准库和本机 Orca CLI，不安装新依赖。
-- 当前仓库没有首个 Git commit；真实执行预检将明确失败，直到操作者建立可审计基线。实现和测试本身不得擅自提交、推送、删除 worktree 或改写 Git 历史。
+- 保留 `types/orca_task_contract.schema.json`、合同解析、前置检查、独立 gate 与安全 Git/OpenSpec 合流价值。
+- 退役 Python 生命周期模块、相应 fake lifecycle 测试和旧统一入口文档；更新根规则、控制清单与 operations 指南。
+- 不安装依赖、不 push、不 reset、不修改 remote、不自动解决冲突；所有运行资源操作使用 Orca 返回的完整精确 ID。

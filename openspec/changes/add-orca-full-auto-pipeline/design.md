@@ -1,60 +1,59 @@
 ## Context
 
-参见 `proposal.md`。当前 `tools/supervised_execution/` 只产生纯领域决定，明确不启动 Orca、不执行命令、不管理 worktree 或合流；当前 Task Spec 是人读 Markdown，尚无稳定机器合同。实现必须兼容 Python 3.8+、仅使用标准库，并以本机 Orca 1.4.188 公共 CLI 的版本匹配指南为命令依据。
+Orca 1.4.188 已原生持有 Run、Task、Dispatch、Worker、Terminal 和 Worktree。项目现有 `pipeline.py` 又维护一次启动结算、消息解析、等待、attempt、release 和恢复，形成两个会分歧的状态机。首次真实 worker 已成功完成而 pipeline 重复启动的事故，是迁移到单一运行态事实源的直接依据。OpenSpec/Task Spec、强类型合同、Scope Lock、3-5-300、测试退出码和 Git 状态仍由项目负责。
 
 ## Goals / Non-Goals
 
 **Goals:**
 
-- 提供从 Task Spec 预检到 Orca 受监督 worker、独立验证和可选合流的单一 CLI。
-- 所有外部副作用都有显式模式，所有验证命令使用 argv 数组且不经过 shell。
-- 失败默认保留现场；输出稳定 JSON，便于操作者或 CI 审计。
-- 继续执行 3-5-300、契约只读和 Scope Lock，不引入 BMAD 角色层。
+- coordinator 依据版本匹配的 Orca CLI 指南直接操作原生资源。
+- 项目代码只提供确定性、可独立重复的 `check`、`gate` 与 `integrate`。
+- 成功与失败路径都使用完整精确 Orca ID，并可由新会话查询原生资源恢复。
+- 失败不修改 master、不归档、不删除 worktree；合流前保持父工作区不变。
 
 **Non-Goals:**
 
-- 不自动生成业务 OpenSpec 或替代规格评审。
-- 不自动解决合并冲突、不 reset、不推送远端、不安装 Orca/Codex/Claude。
-- 不保证不同 Orca 版本的私有字段；只消费公共命令的稳定语义，对缺失字段明确失败。
+- 不在 Python 中包装、隐藏或重建 Orca 生命周期。
+- 不持久化 attempt、Dispatch/Terminal 映射、worker 等待状态或可驱动后续动作的 ledger。
+- 不自动回答 question/escalation，不解决合并冲突，不 reset、push、修改 remote 或安装可选依赖。
 
 ## Decisions
 
-### 1. Task Spec 保持单个 Markdown，并内嵌 JSON 合同
+### 1. Orca 是运行态唯一事实源
 
-模板增加带固定起止标记的 JSON 区块。JSON Schema 放在 `types/` 作为强类型事实源，执行器用标准库执行等价校验。这样同时满足单文件 Spec + Checklist 和无 YAML/JSON Schema 第三方依赖。替代方案是独立 manifest sidecar，但会产生双事实源和漂移。
+Run/Task/Dispatch/Worker/Terminal/Worktree 的身份和状态，以及 retry-of、release、stop/abandon 和资源恢复全部由 Orca 决定。coordinator 复制公共命令返回的完整 ID；项目代码不得缩短 ID、递归猜测回执或缓存可反向控制流程的映射。本地输出只能作为只读审计证据。
 
-### 2. 使用一个薄执行器直接组合 Orca 公共命令
+### 2. 项目 CLI 只保留三个确定性阶段
 
-执行器调用 `orca status --json`、`orchestration run-create`、`task-create`、`worker-start`、`check --wait`、`worker-show` 和 `worker-release`。不把旧纯决策模块扩展成第二套调度器，因为 Orca 已持有 Run/Task/Dispatch 的真实状态。命令输出必须满足统一 `{ok,result}` 信封，否则停止并保留原始诊断。
+`check` 读取 Task Spec 合同、OpenSpec、workspace 清单和 Git 基线；`gate` 接收 Orca 返回的精确 worktree 路径，核对 Scope Lock、3 文件/300 行并逐条执行验证 argv；`integrate` 在门禁证据有效时创建任务 commit、归档 OpenSpec、严格校验并以无工作树冲突预检完成本地合流。三者都不创建、等待、重试、释放或删除 Orca 资源。
 
-### 3. 默认 check，显式 execute/merge/cleanup
+### 3. coordinator 指南直接编排公共命令
 
-CLI 默认只预检；`--execute` 才创建 Orca 状态和 worker，`--merge` 才允许在门禁后创建任务 commit 并合流父分支，`--cleanup` 只在成功合流后删除 Orca worktree。`--merge` 蕴含执行但不蕴含远端 push。相比单一“全权限”开关，这能让 CI 和人工采用同一入口而不意外写入。
+每个会话先运行 `orca skills get orca-cli`；需要 Run/Task/Dispatch 的结构化协调时再读取匹配版本的 orchestration 指南。coordinator 直接执行 Run/Task 创建、`worker-start --worktree new-child`、check/show/read、worker-release 和 `orca worktree rm`，而不是调用项目 Python 状态机。
 
-### 4. 顺序拓扑执行作为第一版确定性策略
+### 4. 成功链路有明确的跨事实源顺序
 
-执行器校验依赖无环并按稳定拓扑顺序一次派发一个 Task。每个 worker 使用 `new-child` 和 `--setup run`。这牺牲并发吞吐，但避免范围不重叠判定与多分支合流竞态；后续可在不改变 Task Spec 合同的情况下增加并行 wave。
+先严格校验 OpenSpec 与 Task Spec，再由 Orca 创建并派发资源。`worker_done` 只允许进入项目 gate。gate 全部 Exit Code 0 后才允许 commit；随后归档 change、严格 `validate --all`、安全合流 master。成功合流后执行受监督 `worker-release`，最后用 Orca 返回的完整 worktree ID 精确清理。
 
-### 5. worker_done 只是进入 coordinator 门禁的信号
+### 5. 失败恢复不依赖本地运行记录
 
-执行器从 Orca Delivery 接受与当前 Task/Dispatch 匹配的 `worker_done`，随后在 worker worktree 独立读取 `git status` 和 diff、执行每条验证 argv。自报文件和测试摘要只保存为审计信息，不参与通过判定。question/escalation 不能自动猜测答案：保存诊断并停止该尝试。
+普通失败使用 Orca retry-of 创建新的原生尝试；`outcome_unknown` 查询 Dispatch/Worker 后使用 Orca 原生 stop/abandon 恢复。`release_pending` 或 `release_unknown` 依据 worker-release 回执和 worker-show 继续结算，terminal close 不替代 release。任一失败都保留 worktree，且不得修改 master、归档或清理。
 
-### 6. 合流使用任务级 commit，失败不做破坏性恢复
+### 6. 合流保持事务边界
 
-只有 `--merge` 且门禁通过时，执行器在 worker worktree 仅暂存 Allowed Files，创建任务 commit，再在干净父工作区执行非快进合流。任何失败都不 reset、不删除 worktree；最多 3 次尝试由 Orca retry dispatch 表达。自动清理仅在合流成功且显式 `--cleanup` 时发生。
+`integrate` 在修改父工作区前锁定父 HEAD、验证父工作区干净并用 `merge-tree --write-tree` 预检冲突。合流后验证 merge commit 父节点与干净状态。冲突或校验失败时不自动恢复或删除现场。
 
 ## Risks / Trade-offs
 
-- [Orca JSON 字段随版本变化] → 只读取公共信封并对必要 ID/path 缺失给出明确错误；以真实 CLI 集成预检覆盖当前版本。
-- [worker 长时间无消息] → 使用有界 `check --wait`，超时作为可恢复失败，不把静默误判为完成。
-- [验证命令具有项目副作用] → 仅接受参数数组、禁止 shell，并在隔离 worktree 中执行；命令仍须由 Task Spec 和项目规则审计。
-- [自动 commit/merge 影响历史] → 默认关闭，要求 `--merge`；冲突保留现场且不 reset。
-- [当前无首个 commit] → 执行预检硬失败；操作者建立基线前仍可完成合同校验和单元测试。
+- [CLI 随版本变化] → 每次操作前读取当前二进制的技能指南，只使用公共命令与完整回执。
+- [coordinator 步骤不再由单一 Python 命令包办] → 用小型 coordinator 操作指南固定顺序，但不保存运行状态。
+- [跨阶段中断] → 新会话查询 Orca 原生资源、OpenSpec、Git 和精确 worktree 后恢复，不读取本地 pipeline ledger。
+- [真实验收可能留下资源] → 失败资源按设计保留并报告完整 ID，只有成功链路才 release 和精确清理。
 
 ## Migration Plan
 
-1. 增加合同、模板解析和定向测试，保持旧纯决策模块可用。
-2. 增加 Orca 执行与独立门禁，并以 fake CLI 测试命令和失败语义。
-3. 更新运行入口；用真实 Orca 运行只读状态预检。
-4. 操作者审查当前全部未跟踪文件并自行建立首个基线 commit 后，才可执行真实 worker 流程。
-5. 稳定后另建变更决定是否删除旧纯决策模块；本变更不做破坏性迁移。
+1. 先严格校验本 change 的原生生命周期规格。
+2. 更新根规则、控制清单与 operations 指南，移除 Python 生命周期入口。
+3. 抽离 `check/gate/integrate`，保留合同、门禁、前置检查和安全合流逻辑。
+4. 删除 pipeline 生命周期、client 生命周期语义及相应 fake lifecycle 测试。
+5. 用真实 Orca 原生命令完成成功链路与受控失败链路，并记录命令、退出码和完整资源 ID。

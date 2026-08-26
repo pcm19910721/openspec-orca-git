@@ -2,7 +2,7 @@
 
 ## 常用入口
 
-Orca 全自动执行入口与权限说明见 [Orca 全自动规格执行](orca-automation.md)。默认命令只做只读预检；只有显式 `--execute` 或 `--merge` 才启动 worker 或修改 Git。
+Orca 原生生命周期与项目门禁见 [Orca 原生 coordinator 操作指南](orca-automation.md)。coordinator 直接调用 Orca 管理 Run/Task/Dispatch/Worker/Worktree；项目 Python 只提供确定性 `check`、`gate`、`integrate`。
 
 ```powershell
 # 首次项目身份初始化预览
@@ -30,11 +30,11 @@ python -m tools.supervised_execution.dry_run .\contracts.json --manifest .\contr
 
 若 Scope Lock、预算或硬停止策略返回拒绝/暂停/升级，当前实现只提供领域决策和审计数据。`PAUSED`、`ESCALATED` 和 `DONE` 是目标状态决策，不等于外部状态已经改变；`retry_allowed=False` 不等于进程已经停止；生成 Audit Event 也不等于事件已经持久化。外部操作者或后续适配器必须兑现这些指令、保留现场并按 coordinator 决定处理。
 
-当前版本不持久化 Task/证据/审计，不管理 worktree、不执行命令、不调度并发、不解决冲突、不合并分支，也不自动 reset、清理或删除文件。只有后续独立 change 才能增加这些外部闭环。
+`tools/supervised_execution/` 不持久化 Task/证据/审计，不管理 worktree、不执行命令、不调度并发、不解决冲突或合并分支。外部生命周期由 Orca 原生资源承担，项目门禁不会自动 reset、push 或删除失败现场。
 
 状态入口把 OpenSpec 缺失或版本过低视为错误；Orca 缺失会给出不破坏本地工作的警告；Gemini 缺失是正常的可选状态。
 
-Orca 的底层协调生命周期见 [orca-lifecycle.md](orca-lifecycle.md)，可直接运行的自动化流程见 [orca-automation.md](orca-automation.md)。
+Orca 的事实源边界见 [orca-lifecycle.md](orca-lifecycle.md)，原生 coordinator 命令顺序见 [orca-automation.md](orca-automation.md)。
 
 当前 Starter 版本的实际自检证据见 [verification-record.md](verification-record.md)。
 完整实现清单与限制见 [implementation-report.md](implementation-report.md)。

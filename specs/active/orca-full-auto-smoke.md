@@ -22,7 +22,11 @@
   "agent": "codex",
   "contractRefs": ["types/orca_task_contract.schema.json"],
   "dependsOn": [],
-  "allowedFiles": ["docs/operations/orca-smoke-evidence.md"],
+  "allowedFiles": [
+    "docs/operations/orca-smoke-evidence.md",
+    "openspec/changes/add-orca-full-auto-pipeline/tasks.md",
+    "specs/active/orca-full-auto-smoke.md"
+  ],
   "forbiddenFiles": ["types/**", "tools/**", "tests/**", "所有未列入 allowedFiles 的文件"],
   "checklist": ["RED", "GREEN", "REFACTOR", "SCOPE", "VERIFY"],
   "validation": [
@@ -58,7 +62,8 @@
 
 ## Worker 交付要求
 
-只创建 `docs/operations/orca-smoke-evidence.md`。文件必须包含标题、标记 `ORCA_FULL_AUTO_SMOKE_OK`，以及一句说明该文件由隔离 Orca worker 创建并通过 Task Spec 中的自动化命令验证。不得修改任何其他文件。完成验证后，按 Orca 注入的生命周期说明发送一次 `worker_done`。
+创建 `docs/operations/orca-smoke-evidence.md`，包含标题、标记 `ORCA_FULL_AUTO_SMOKE_OK`，以及一句说明该文件由隔离 Orca worker 创建并通过 Task Spec 自动验证。同时把本 Task Spec 的 GREEN/REFACTOR/SCOPE/VERIFY Checklist 勾选，并把 OpenSpec `tasks.md` 的 5.4 勾选。不得修改三个 Allowed Files 以外的文件。完成验证后发送一次 `worker_done`。
+
 
 ## 验证证据
 

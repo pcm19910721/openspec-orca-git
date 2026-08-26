@@ -18,13 +18,8 @@ def task(source):
 
 
 class FakeClient:
-    def __init__(self, head=True, clean=True, runtime=True):
-        self.head, self.clean, self.runtime = head, clean, runtime
-        self.orca_calls = 0
-
-    def orca(self, args):
-        self.orca_calls += 1
-        return {"runtime": {"state": "ready" if self.runtime else "down", "reachable": self.runtime}}
+    def __init__(self, head=True, clean=True):
+        self.head, self.clean = head, clean
 
     def git(self, args, cwd=None):
         if args[:2] == ["rev-parse", "--verify"] and not self.head:
@@ -60,12 +55,12 @@ class PreflightTests(unittest.TestCase):
             report = inspect_preconditions(root, (task(root / "task.md"),), FakeClient(head=False))
             self.assertIn("baseline", " ".join(report.errors).lower())
 
-    def test_rejects_dirty_parent_and_unready_runtime(self):
+    def test_rejects_dirty_parent_without_orca_client(self):
         temp, root = self.make_root()
         with temp:
-            report = inspect_preconditions(root, (task(root / "task.md"),), FakeClient(clean=False, runtime=False))
+            report = inspect_preconditions(root, (task(root / "task.md"),), FakeClient(clean=False))
             self.assertFalse(report.ok)
-            self.assertGreaterEqual(len(report.errors), 2)
+            self.assertIn("clean", " ".join(report.errors).lower())
 
 
 if __name__ == "__main__":

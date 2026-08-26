@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from tools.orca_automation.__main__ import main
-from tools.orca_automation.actions import cleanup_worktree, commit_and_merge
+from tools.orca_automation.actions import commit_and_merge, integrate_change
 from tools.orca_automation.client import CommandError, ProcessClient
 from tools.orca_automation.contract import TaskContract
 
@@ -13,14 +13,18 @@ from tools.orca_automation.contract import TaskContract
 class FakeClient:
     def __init__(self):
         self.git_calls = []
-        self.orca_calls = []
+        self.run_calls = []
 
     def git(self, args, cwd=None):
         self.git_calls.append((tuple(args), str(cwd)))
+        if args[:2] == ["status", "--porcelain=v1"]:
+            return subprocess.CompletedProcess([], 0, " M src/a.py\0", "")
+        if args[:1] == ["diff"]:
+            return subprocess.CompletedProcess([], 0, "1\t0\tsrc/a.py\n", "")
         if args[:2] == ["branch", "--show-current"]:
             return subprocess.CompletedProcess([], 0, "task-branch\n", "")
         if args[:2] == ["rev-parse", "HEAD"]:
-            value = "worker-head\n" if str(cwd) == "worker" else "parent-head\n"
+            value = "worker-head\n" if Path(cwd).name == "worker" else "parent-head\n"
             return subprocess.CompletedProcess([], 0, value, "")
         if args[:3] == ["rev-list", "--parents", "-n"]:
             return subprocess.CompletedProcess([], 0, "merge-head parent-head worker-head\n", "")
@@ -28,9 +32,9 @@ class FakeClient:
             return subprocess.CompletedProcess([], 0, "tree-id\n", "")
         return subprocess.CompletedProcess([], 0, "", "")
 
-    def orca(self, args, timeout=None):
-        self.orca_calls.append(tuple(args))
-        return {"runtime": {"state": "ready", "reachable": True}}
+    def run(self, args, cwd=None):
+        self.run_calls.append((tuple(args), str(cwd)))
+        return subprocess.CompletedProcess([], 0, "", "")
 
 
 def task(source=Path("task.md")):
@@ -42,6 +46,36 @@ def task(source=Path("task.md")):
 
 
 class ActionAndCliTests(unittest.TestCase):
+    @staticmethod
+    def _project(root):
+        (root / "control").mkdir(); (root / "types").mkdir()
+        (root / "openspec/changes/sample-change").mkdir(parents=True)
+        (root / "types/c.json").write_text("{}", encoding="utf-8")
+        (root / "control/projects.json").write_text(
+            '{"workspaces":[{"id":"project-root","kind":"repository","path":"."}]}', encoding="utf-8"
+        )
+        raw = {
+            "schemaVersion": 1, "kind": "implementation", "taskId": "sample-task",
+            "objective": "goal", "changeId": "sample-change", "workspaceId": "project-root",
+            "agent": "codex", "contractRefs": ["types/c.json"], "dependsOn": [],
+            "allowedFiles": ["src/a.py"], "forbiddenFiles": ["types/**"],
+            "checklist": ["RED", "GREEN", "VERIFY"], "validation": [["python", "-V"]],
+        }
+        spec = root / "task.md"
+        spec.write_text("<!-- orca-contract:start -->\n```json\n%s\n```\n<!-- orca-contract:end -->" % json.dumps(raw), encoding="utf-8")
+        return spec
+
+    def test_cli_routes_check_gate_and_integrate_without_orca(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder); spec = self._project(root)
+            worker = root / "worker"; parent = root / "parent"
+            worker.mkdir(); parent.mkdir()
+            client = FakeClient()
+            self.assertEqual(0, main(["check", str(spec), "--root", str(root)], client=client))
+            self.assertEqual(0, main(["gate", str(spec), "--root", str(root), "--worktree", str(worker)], client=client))
+            self.assertEqual(0, main(["integrate", str(spec), "--root", str(root), "--worktree", str(worker), "--parent", str(parent)], client=client))
+            self.assertEqual("openspec", client.run_calls[-2][0][0])
+
     def test_commit_and_merge_never_resets_or_pushes(self):
         client = FakeClient()
         commit_and_merge(client, task(), "worker", "parent")
@@ -99,36 +133,13 @@ class ActionAndCliTests(unittest.TestCase):
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
 
-    def test_cleanup_targets_exact_orca_worktree(self):
+    def test_integrate_archives_and_validates_before_merge(self):
         client = FakeClient()
-        cleanup_worktree(client, "repo::E:/work")
-        self.assertEqual(("worktree", "rm", "--worktree", "id:repo::E:/work", "--force"), client.orca_calls[0])
-
-    def test_default_cli_only_runs_read_only_preflight(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            (root / "control").mkdir(); (root / "types").mkdir()
-            (root / "openspec/changes/sample-change").mkdir(parents=True)
-            (root / "types/c.json").write_text("{}", encoding="utf-8")
-            (root / "control/projects.json").write_text(
-                '{"workspaces":[{"id":"project-root","kind":"repository","path":"."}]}', encoding="utf-8"
-            )
-            spec = root / "task.md"
-            raw = {
-                "schemaVersion": 1, "kind": "implementation", "taskId": "sample-task",
-                "objective": "goal", "changeId": "sample-change", "workspaceId": "project-root",
-                "agent": "codex", "contractRefs": ["types/c.json"], "dependsOn": [],
-                "allowedFiles": ["src/a.py"], "forbiddenFiles": ["types/**"],
-                "checklist": ["RED", "GREEN", "VERIFY"], "validation": [["python", "-V"]]
-            }
-            spec.write_text("<!-- orca-contract:start -->\n```json\n%s\n```\n<!-- orca-contract:end -->" % json.dumps(raw), encoding="utf-8")
-            client = FakeClient()
-            self.assertEqual(0, main([str(spec), "--root", str(root)], client=client))
-            self.assertEqual([("status",)], client.orca_calls)
-
-    def test_cleanup_requires_merge(self):
-        self.assertEqual(2, main(["task.md", "--cleanup"], client=FakeClient()))
-
+        integrate_change(client, task(), "worker", "parent")
+        self.assertEqual(("openspec", "archive", "sample-change", "--yes"), client.run_calls[0][0])
+        self.assertEqual(("openspec", "validate", "--all", "--strict", "--no-interactive"), client.run_calls[1][0])
+        flattened = [arg for call, _ in client.git_calls for arg in call]
+        self.assertLess(flattened.index("archive change sample-change"), flattened.index("merge"))
 
 if __name__ == "__main__":
     unittest.main()

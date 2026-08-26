@@ -1,23 +1,28 @@
-"""Explicit post-verification Git merge and Orca cleanup actions."""
+"""Post-gate Git and OpenSpec integration actions."""
 
 from __future__ import annotations
-
-from typing import Sequence
 
 from .client import CommandError, ProcessClient
 from .contract import TaskContract
 
 
-def commit_and_merge(client: ProcessClient, task: TaskContract, worker_path: str, parent_path: str) -> str:
+def _parent_baseline(client: ProcessClient, parent_path: str) -> str:
     parent_status = client.git(["status", "--porcelain", "--untracked-files=all"], cwd=parent_path)
     if (parent_status.stdout or "").strip():
         raise CommandError("parent workspace changed after preflight", ["git", "status"], 3, parent_status.stdout or "")
     parent_head = (client.git(["rev-parse", "HEAD"], cwd=parent_path).stdout or "").strip()
     if not parent_head:
         raise CommandError("parent workspace has no HEAD", ["git", "rev-parse", "HEAD"], 3)
+    return parent_head
+
+
+def _commit_task(client: ProcessClient, task: TaskContract, worker_path: str) -> None:
     client.git(["add", "--"] + list(task.allowed_files), cwd=worker_path)
     message = "task(%s): %s" % (task.task_id, " ".join(task.objective.split()))
     client.git(["commit", "-m", message], cwd=worker_path)
+
+
+def _merge_worker(client: ProcessClient, task: TaskContract, worker_path: str, parent_path: str, parent_head: str) -> str:
     worker_head = (client.git(["rev-parse", "HEAD"], cwd=worker_path).stdout or "").strip()
     if not worker_head:
         raise CommandError("worker worktree has no HEAD", ["git", "rev-parse", "HEAD"], 3)
@@ -40,6 +45,22 @@ def commit_and_merge(client: ProcessClient, task: TaskContract, worker_path: str
     return branch
 
 
-def cleanup_worktree(client: ProcessClient, worktree_id: str) -> None:
-    selector = worktree_id if worktree_id.startswith("id:") else "id:" + worktree_id
-    client.orca(["worktree", "rm", "--worktree", selector, "--force"])
+def commit_and_merge(client: ProcessClient, task: TaskContract, worker_path: str, parent_path: str) -> str:
+    """Commit one gated task and merge it without changing OpenSpec state."""
+    parent_head = _parent_baseline(client, parent_path)
+    _commit_task(client, task, worker_path)
+    return _merge_worker(client, task, worker_path, parent_path, parent_head)
+
+
+def integrate_change(client: ProcessClient, task: TaskContract, worker_path: str, parent_path: str) -> str:
+    """Commit a gated task, archive and validate its change, then merge locally."""
+    parent_head = _parent_baseline(client, parent_path)
+    _commit_task(client, task, worker_path)
+    client.run(["openspec", "archive", task.change_id, "--yes"], cwd=worker_path)
+    client.run(
+        ["openspec", "validate", "--all", "--strict", "--no-interactive"],
+        cwd=worker_path,
+    )
+    client.git(["add", "-A", "--", "openspec"], cwd=worker_path)
+    client.git(["commit", "-m", "archive change %s" % task.change_id], cwd=worker_path)
+    return _merge_worker(client, task, worker_path, parent_path, parent_head)
