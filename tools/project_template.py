@@ -159,7 +159,8 @@ def _plan_destination(
     if not destination.is_file():
         return {"path": relative, "action": "conflict", "reason": "目标是目录"}, False
     try:
-        current = destination.read_text(encoding="utf-8")
+        with destination.open("r", encoding="utf-8", newline="") as handle:
+            current = handle.read()
     except UnicodeDecodeError:
         if overwrite:
             action = "would-overwrite" if dry_run else "overwrite"
@@ -192,7 +193,12 @@ def apply_templates(
             destination.resolve(strict=False).relative_to(target)
         except ValueError as exc:
             raise TemplateError(f"规范文件目标越界: {relative}") from exc
-        rendered = _render_identity(relative, source.read_text(encoding="utf-8"), name, identity)
+        if relative == "AGENTS.md":
+            with source.open("r", encoding="utf-8", newline="") as handle:
+                source_text = handle.read()
+        else:
+            source_text = source.read_text(encoding="utf-8")
+        rendered = _render_identity(relative, source_text, name, identity)
         action, should_write = _plan_destination(
             destination, rendered, relative, dry_run=dry_run, overwrite=overwrite
         )
