@@ -20,12 +20,14 @@ def contract(source, task_id, deps=()):
 class FakeClient:
     def __init__(self, outcome="succeeded", run_id="run-1"):
         self.calls = []
+        self.timeouts = []
         self.outcome = outcome
         self.run_id = run_id
         self.task_number = 0
 
     def orca(self, args, timeout=None):
         self.calls.append(tuple(args))
+        self.timeouts.append((args[1], timeout))
         command = args[1]
         if command == "run-create":
             return {"run": {"id": self.run_id}}
@@ -119,6 +121,19 @@ class PipelineTests(unittest.TestCase):
                 start = next(call for call in client.calls if call[1] == "worker-start")
                 names.append(start[start.index("--name") + 1])
             self.assertNotEqual(names[0], names[1])
+
+    def test_worker_start_has_coordinated_bounded_timeout(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "a.md"; source.write_text("A", encoding="utf-8")
+            client = FakeClient()
+            report = execute_tasks(
+                client, (contract(source, "first"),), Path(folder), wait_timeout_ms=300000,
+                gate_check=lambda _c, task, path: GateReport((task.allowed_files[0],), 1, (), ()),
+            )
+            self.assertTrue(report.ok)
+            start = next(call for call in client.calls if call[1] == "worker-start")
+            self.assertEqual("300000", start[start.index("--timeout-ms") + 1])
+            self.assertIn(("worker-start", 330), client.timeouts)
 
 
 if __name__ == "__main__":

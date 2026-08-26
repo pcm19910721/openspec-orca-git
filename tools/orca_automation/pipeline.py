@@ -147,6 +147,7 @@ def execute_tasks(
     results: List[TaskExecution] = []
     orca_ids: Dict[str, str] = {}
     run_suffix = "".join(char for char in run_id.lower() if char.isalnum())[-8:] or "run"
+    start_timeout_ms = min(max(wait_timeout_ms, 60000), 300000)
     for task in ordered:
         args = ["orchestration", "task-create", "--spec", task.source.read_text(encoding="utf-8")]
         dependencies = [orca_ids[item] for item in task.depends_on]
@@ -165,12 +166,12 @@ def execute_tasks(
             start_args = [
                 "orchestration", "worker-start", "--task", orca_task_id,
                 "--worktree", "new-child", "--name", "%s-%s-a%s" % (task.task_id, run_suffix, attempt),
-                "--agent", task.agent, "--setup", "run",
+                "--agent", task.agent, "--setup", "run", "--timeout-ms", str(start_timeout_ms),
             ]
             if retry_of:
                 start_args += ["--retry-of", retry_of]
             try:
-                started = client.orca(start_args)
+                started = client.orca(start_args, timeout=max(60, start_timeout_ms // 1000 + 30))
                 dispatch_id = _id(started, "dispatch")
             except CommandError as exc:
                 results.append(TaskExecution(task.task_id, orca_task_id, "", "", "", None, (str(exc),)))
