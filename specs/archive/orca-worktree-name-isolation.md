@@ -1,5 +1,7 @@
 # Task Spec: Orca 跨 Run worktree 名称隔离
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：不同 Orca Run 执行同一 Task 时生成不同的 child worktree 名称，允许保留失败现场后再次执行。

@@ -1,5 +1,7 @@
 # Task Spec: Python 运行时基线
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：把项目实际最低 Python 版本和 Windows 验证入口写准确。
