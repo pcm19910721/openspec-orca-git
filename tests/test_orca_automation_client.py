@@ -1,3 +1,4 @@
+import json
 import subprocess
 import unittest
 
@@ -29,6 +30,24 @@ class ProcessClientTests(unittest.TestCase):
         runner = FakeRunner([completed(stdout='{"ok":false,"error":{"code":"bad"}}')])
         with self.assertRaisesRegex(CommandError, "bad"):
             ProcessClient(runner=runner).orca(["status"])
+
+    def test_orca_preserves_nonzero_structured_envelope(self):
+        envelope = {
+            "ok": False,
+            "error": {"code": "worker_start_failed"},
+            "result": {
+                "stage": "agent_readiness",
+                "dispatch": {"id": "ctx_exact"},
+                "effects": [{"kind": "worktree", "detail": "x" * 5000}],
+                "residualResources": [{"kind": "worktree", "id": "repo::/worker"}],
+            },
+        }
+        runner = FakeRunner([completed(code=1, stdout=json.dumps(envelope))])
+        with self.assertRaisesRegex(CommandError, "worker_start_failed") as raised:
+            ProcessClient(runner=runner).orca(["orchestration", "worker-start"])
+        self.assertEqual(envelope, raised.exception.envelope)
+        self.assertEqual("ctx_exact", raised.exception.as_dict()["orcaEnvelope"]["result"]["dispatch"]["id"])
+        self.assertLessEqual(len(raised.exception.stdout), 4000)
 
     def test_nonzero_command_has_bounded_diagnostic(self):
         runner = FakeRunner([completed(code=7, stderr="x" * 9000)])

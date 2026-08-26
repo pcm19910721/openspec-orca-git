@@ -38,12 +38,14 @@
 
 ## Checklist
 
-- [ ] 1. **RED**：真实形状的非零 Orca JSON 回执在旧客户端中无法以结构化数据读取。
-- [ ] 2. **GREEN**：非零命令先解析信封，异常保存完整 envelope、退出码和有界文本诊断。
-- [ ] 3. **REFACTOR**：普通命令与 Orca 命令共用无 shell、超时和启动失败边界。
-- [ ] 4. **SCOPE**：只修改两个白名单文件且总 diff 不超过 300 行。
-- [ ] 5. **VERIFY**：定向测试与严格 OpenSpec 校验 Exit Code 0。
+- [x] 1. **RED**：真实形状的非零 Orca JSON 回执在旧客户端中无法以结构化数据读取。
+- [x] 2. **GREEN**：非零命令先解析信封，异常保存完整 envelope、退出码和有界文本诊断。
+- [x] 3. **REFACTOR**：普通命令与 Orca 命令共用无 shell、超时和启动失败边界。
+- [x] 4. **SCOPE**：只修改两个白名单文件且总 diff 不超过 300 行。
+- [x] 5. **VERIFY**：定向测试与严格 OpenSpec 校验 Exit Code 0。
 
 ## 验证证据
 
-- 待实施。
+- RED：新增真实形状的非零 JSON 回执测试；旧实现仅报告通用退出码，Exit Code 1。
+- GREEN/REFACTOR：Orca 命令先执行并解析完整信封，`CommandError.envelope` 与 `as_dict().orcaEnvelope` 保留结构化恢复数据，文本诊断仍限制 4000 字符。
+- VERIFY：客户端定向测试 5/5 通过，严格 OpenSpec 校验通过，均 Exit Code 0。
