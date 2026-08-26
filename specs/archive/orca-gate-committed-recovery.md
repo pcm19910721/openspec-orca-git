@@ -1,5 +1,7 @@
 # Task Spec: gate 已提交断点恢复
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：让 gate 在干净 worker 中仅对匹配 Task Spec 的 HEAD 任务 commit 重放范围、行数和验证门禁。

@@ -1,5 +1,7 @@
 # Task Spec: Orca 独立验收门禁
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：独立检查 worker worktree 的路径、规模和验证命令。
