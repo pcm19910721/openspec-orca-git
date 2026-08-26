@@ -1,5 +1,7 @@
 # Task Spec: Orca 原生生命周期治理增量
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：更新治理增量和 change 清单，记录旧 Python 生命周期整体退役及剩余实施验收。

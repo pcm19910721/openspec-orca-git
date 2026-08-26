@@ -1,5 +1,7 @@
 # Task Spec: Orca 原生生命周期治理文档
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：让根规则、控制清单和根 README 只指向 Orca 原生生命周期与确定性项目门禁。

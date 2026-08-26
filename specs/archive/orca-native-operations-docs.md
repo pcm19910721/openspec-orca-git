@@ -1,5 +1,7 @@
 # Task Spec: Orca 原生生命周期操作指南
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：将 operations 文档改为 coordinator 直接调用 Orca 公共命令并调用项目确定性门禁。
