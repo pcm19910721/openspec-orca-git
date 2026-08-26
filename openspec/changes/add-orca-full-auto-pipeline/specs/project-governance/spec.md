@@ -1,6 +1,6 @@
 ## MODIFIED Requirements
 
-### Requirement: Orca 使用原生监督生命周期
+### Requirement: Orca 使用完整监督生命周期
 coordinator MUST 在每次 Orca 操作前读取当前二进制的版本匹配指南，并直接使用 Orca 公共接口管理 Run、Task、Dispatch、Worker、Terminal 和 Worktree。项目工具 MUST 只负责 Task Spec/契约/OpenSpec/Git 基线 check、对精确 worker worktree 的 Scope Lock/3-5-300/测试 gate，以及 commit/OpenSpec archive/严格校验/本地安全合流 integrate；MUST NOT 包装或重复实现 Orca 等待、重试、release、资源映射或断点恢复状态。
 
 #### Scenario: Worker 请求决定
