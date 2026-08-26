@@ -1,5 +1,7 @@
 # Task Spec: integrate Git 断点恢复
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：当任务 commit 已成功但 OpenSpec archive 未启动时，`integrate` 只依据 Git 事实安全续跑。

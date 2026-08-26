@@ -1,5 +1,7 @@
 # Task Spec: Orca 合流权限与 CLI
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：提供 check/execute/merge/cleanup 显式模式和安全合流动作。

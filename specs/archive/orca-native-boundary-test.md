@@ -1,5 +1,7 @@
 # Task Spec: Orca 原生边界回归测试
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：固定 Python 中不存在 Orca 生命周期状态机且 CLI 仅暴露 check/gate/integrate。
