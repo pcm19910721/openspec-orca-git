@@ -2,6 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tools.orca_automation.client import CommandError
 from tools.orca_automation.contract import TaskContract
 from tools.orca_automation.gate import GateReport
 from tools.orca_automation.pipeline import execute_tasks
@@ -49,6 +50,21 @@ class FakeClient:
         raise AssertionError(args)
 
 
+class ReleaseRaceClient(FakeClient):
+    def __init__(self):
+        super().__init__()
+        self.release_attempts = 0
+
+    def orca(self, args, timeout=None):
+        if args[1] == "worker-release":
+            self.calls.append(tuple(args))
+            self.release_attempts += 1
+            if self.release_attempts == 1:
+                raise CommandError("release race", ("orca",) + tuple(args), 1, "tab_not_found")
+            return {"state": "retained", "reason": "identity_unproven"}
+        return super().orca(args, timeout)
+
+
 class PipelineTests(unittest.TestCase):
     def test_dependency_order_and_supervised_commands(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -76,6 +92,17 @@ class PipelineTests(unittest.TestCase):
             report = execute_tasks(client, (contract(source, "first"),), Path(folder), max_attempts=1)
             self.assertFalse(report.ok)
             self.assertTrue(any(call[1] == "worker-release" for call in client.calls))
+
+    def test_transient_release_race_is_replayed_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "a.md"; source.write_text("A", encoding="utf-8")
+            client = ReleaseRaceClient()
+            report = execute_tasks(
+                client, (contract(source, "first"),), Path(folder),
+                gate_check=lambda _c, task, path: GateReport((task.allowed_files[0],), 1, (), ()),
+            )
+            self.assertTrue(report.ok)
+            self.assertEqual(2, client.release_attempts)
 
 
 if __name__ == "__main__":

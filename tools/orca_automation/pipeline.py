@@ -113,6 +113,18 @@ def _delivery_id(value: Dict[str, Any]) -> str:
     return found if isinstance(found, str) else ""
 
 
+def _release_worker(client: ProcessClient, dispatch_id: str) -> None:
+    args = ["orchestration", "worker-release", "--dispatch", dispatch_id]
+    try:
+        client.orca(args)
+    except CommandError as exc:
+        diagnostic = "\n".join((str(exc), exc.stdout, exc.stderr))
+        recoverable = ("tab_not_found", "release_pending", "release_unknown")
+        if not any(marker in diagnostic for marker in recoverable):
+            raise
+        client.orca(args)
+
+
 def execute_tasks(
     client: ProcessClient,
     tasks: Sequence[TaskContract],
@@ -187,7 +199,7 @@ def execute_tasks(
 
             outcome = _field(event, "outcome")
             if outcome != "succeeded":
-                client.orca(["orchestration", "worker-release", "--dispatch", dispatch_id])
+                _release_worker(client, dispatch_id)
                 client.orca(["orchestration", "check", "--ack", delivery_id])
                 retry_of = dispatch_id
                 if attempt == max_attempts:
@@ -202,7 +214,7 @@ def execute_tasks(
                 return PipelineReport(run_id, tuple(results), ("cannot inspect worker worktree",))
             gate = gate_check(client, task, worktree_path)
             errors = () if gate.ok else ("independent gate failed",)
-            client.orca(["orchestration", "worker-release", "--dispatch", dispatch_id])
+            _release_worker(client, dispatch_id)
             try:
                 if gate.ok and on_verified:
                     on_verified(task, worktree_path, worktree_id, gate)
