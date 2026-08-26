@@ -1,5 +1,7 @@
 # Task Spec: Orca CLI 窄客户端
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：以无 shell 的 argv 调用封装 Orca、Git 和验证命令。

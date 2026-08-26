@@ -1,5 +1,7 @@
 # Task Spec: Orca 自动化运行入口文档
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：记录真实 CLI、权限层级、Git 基线和失败保留行为。

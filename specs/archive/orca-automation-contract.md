@@ -1,5 +1,7 @@
 # Task Spec: Orca 自动化机器合同
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：建立可解析、可校验的单文件 Task Spec 合同。
