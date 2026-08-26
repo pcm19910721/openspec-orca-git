@@ -198,7 +198,7 @@ class PipelineTests(unittest.TestCase):
                     self.assertIn("no unique Dispatch", report.errors[0])
                     self.assertEqual(1, len([call for call in client.calls if call[1] == "worker-start"]))
 
-    def test_reconciliation_uses_exact_worktree_when_worker_show_races(self):
+    def test_reconciliation_uses_exact_worker_list_resource_without_show_race(self):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "a.md"; source.write_text("A", encoding="utf-8")
             client = StartedButErroredClient(show_fails=True)
@@ -210,8 +210,8 @@ class PipelineTests(unittest.TestCase):
             )
             self.assertTrue(report.ok)
             self.assertEqual([("/w1", "repo::/w1")], verified)
-            show = next(call for call in client.calls if call[:2] == ("worktree", "show"))
-            self.assertIn("id:repo::/w1", show)
+            self.assertFalse(any(call[1] == "worker-show" for call in client.calls))
+            self.assertFalse(any(call[:2] == ("worktree", "show") for call in client.calls))
 
 
 if __name__ == "__main__":

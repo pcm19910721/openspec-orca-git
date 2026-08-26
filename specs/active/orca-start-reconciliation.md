@@ -47,6 +47,6 @@
 ## 验证证据
 
 - RED：唯一 succeeded Dispatch 已存在时旧 pipeline 仍返回 `report.ok == false`；结算竞态下 `worker-show` 非零时同样失败，两次目标命令均 Exit Code 1。
-- GREEN：pipeline 定向测试 8/8 通过；唯一候选可通过 `worker-show` 或精确 `worktree show` 进入 gate，Exit Code 0。
-- SCOPE：累计 2 个实现/测试文件，169 行新增、20 行删除；Task Spec 为协调记录。
+- GREEN：pipeline 定向测试 8/8 通过；唯一候选直接使用 `worker-list` 的完整 resource worktree ID 进入 gate，避免结算窗口的额外 show 竞态，Exit Code 0。
+- SCOPE：累计 2 个实现/测试文件，182 行新增、26 行删除；Task Spec 为协调记录。
 - VERIFY：全量 88 项测试、目标 change 与全量 OpenSpec 严格校验、项目检查均 Exit Code 0。

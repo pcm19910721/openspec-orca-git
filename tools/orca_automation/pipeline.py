@@ -154,12 +154,19 @@ def _reconcile_dispatch(
         return "", {}
     candidate = candidates[0]
     dispatch_id = candidate["dispatchId"]
+    resource = candidate.get("resource")
+    worktree_id = resource.get("worktreeId") if isinstance(resource, dict) else None
+    state = candidate.get("workerState")
+    if isinstance(worktree_id, str) and isinstance(state, str) and "::" in worktree_id:
+        _, worktree_path = worktree_id.split("::", 1)
+        if worktree_path:
+            return dispatch_id, {
+                "worker": {"state": state},
+                "worktree": {"id": worktree_id, "path": worktree_path},
+            }
     try:
         shown = client.orca(["orchestration", "worker-show", "--dispatch", dispatch_id])
     except CommandError:
-        resource = candidate.get("resource")
-        worktree_id = resource.get("worktreeId") if isinstance(resource, dict) else None
-        state = candidate.get("workerState")
         if not isinstance(worktree_id, str) or not isinstance(state, str):
             return "", {}
         selector = worktree_id if worktree_id.startswith("id:") else "id:" + worktree_id
