@@ -1,5 +1,7 @@
 # Task Spec: project-governance delta 修复
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：让当前 OpenSpec change 的 MODIFIED Requirement 标题精确匹配正式规格，使 archive 可应用。

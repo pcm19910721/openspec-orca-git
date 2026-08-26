@@ -1,5 +1,7 @@
 # Task Spec: Orca 自动执行预检
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：在任何 Orca 写入前验证 runtime、workspace、合同文件与 Git 基线。

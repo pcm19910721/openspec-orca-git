@@ -1,5 +1,7 @@
 # Task Spec: Orca 项目确定性 CLI
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：将模块入口改为显式 `check`、`gate`、`integrate` 子命令且不调用 Orca 生命周期。
