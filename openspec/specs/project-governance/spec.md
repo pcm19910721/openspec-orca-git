@@ -47,15 +47,23 @@
 - **THEN** 状态入口返回失败并包含可诊断原因
 
 ### Requirement: Orca 使用完整监督生命周期
-coordinator MUST 创建 Run 和有界 Task、按已校验清单派发到正确 workspace、监听 question、escalation 与 worker_done、对照规格和验证证据验收，并在归档后释放 worker；系统 MUST NOT 因读取规则或清单而自行启动无限代理。
+coordinator MUST 在每次 Orca 操作前读取当前二进制的版本匹配指南，并直接使用 Orca 公共接口管理 Run、Task、Dispatch、Worker、Terminal 和 Worktree。项目工具 MUST 只负责 Task Spec/契约/OpenSpec/Git 基线 check、对精确 worker worktree 的 Scope Lock/3-5-300/测试 gate，以及 commit/OpenSpec archive/严格校验/本地安全合流 integrate；MUST NOT 包装或重复实现 Orca 等待、重试、release、资源映射或断点恢复状态。
 
 #### Scenario: Worker 请求决定
-- **WHEN** worker 对任务边界内的真实选择发送 question
-- **THEN** coordinator 依据规格回答并保留在同一 Run 的监督链路中
+- **WHEN** worker 对任务边界内的真实选择发送 question 或 escalation
+- **THEN** coordinator 在 Orca 原生监督链路中取得真实决定，不由项目执行器猜测回答
 
 #### Scenario: Worker 完成并验收
-- **WHEN** worker_done 包含修改、实际验证结果和遗留限制
-- **THEN** coordinator 对照规格场景验收，只有通过后才归档变更并释放 worker
+- **WHEN** Orca 原生 Dispatch 收到 worker_done
+- **THEN** coordinator 使用完整精确 worktree ID 运行项目 gate，只有范围合法且全部验证 Exit Code 0 才允许 integrate
+
+#### Scenario: 会话中断后恢复
+- **WHEN** coordinator 在 Dispatch、release 或清理前后中断
+- **THEN** 新会话查询 Orca Run/Task/Dispatch/Worker/Worktree、OpenSpec 和 Git 恢复，不读取本地 lifecycle ledger
+
+#### Scenario: 失败任务保留现场
+- **WHEN** worker、gate、归档校验或合流任一步骤失败
+- **THEN** master、OpenSpec archive 状态和失败 worktree 保持不变，重试或结算只使用 Orca 原生 retry-of、stop/abandon 与 worker-release 语义
 
 ### Requirement: Gemini 仅为未来可选适配器
 母版 MUST NOT 安装 Gemini CLI 或把它作为初始化、规格、测试、状态检查的必需依赖；未来适配器 MUST 保持 OpenSpec 的事实源地位并单独获得显式安装授权。

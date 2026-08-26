@@ -1,73 +1,63 @@
-# Orca 全自动规格执行
+# Orca 原生 coordinator 操作指南
 
-本入口把 OpenSpec 和单文件 Task Spec 转换为 Orca 的真实受监督执行生命周期。OpenSpec 定义行为，Task Spec 锁定契约、文件和验证，Orca 负责 Run、Task、隔离 worktree 与 worker；最终是否通过由父 coordinator 独立读取 Git 差异并重新执行验证命令决定。
+本指南只编排 Orca 1.4.188 公共命令和项目确定性门禁，不保存运行状态。命令实际执行前必须重新读取当前二进制指南；若指南与本文不同，以当前指南为准。
 
-## 前置条件
+## 1. 规格与项目前置检查
 
-1. Orca 正在运行，并已启用 Experimental 中的 orchestration 能力。
-2. 当前版本接口包含 `run-create`、`task-create`、`worker-start`、`check`、`worker-show` 和 `worker-release`。
-3. 仓库已有经过人工审查的非空 Git 基线 commit，父工作区完全干净。
-4. Codex 或 Claude 已在 Orca 中可启动；Task Spec 的 `agent` 只能选择两者之一。
-5. 相关 OpenSpec、`types/` 契约和 Task Spec 已进入基线，因为新 worktree 从 Git 基线派生。
-
-当前仓库在首次 commit 前只能做合同和单元测试；执行预检会明确返回“Git baseline commit is missing”，且不会创建 Orca Run。
-
-## 单文件 Task Spec
-
-从 `specs/templates/task_spec.template.md` 复制到 `specs/active/`。固定标记内必须是符合 `types/orca_task_contract.schema.json` 的 JSON：
-
-- `allowedFiles` 只能是 1~3 个精确相对文件，不能使用目录或通配符。
-- `checklist` 只能有 3~5 项。
-- `validation` 必须是 argv 数组列表，不经过 shell。
-- 普通 `implementation` 任务只能读取 `contractRefs`，不得把 `types/` 文件列为可写。
-- `dependsOn` 只能引用本次命令同时提供的 Task Spec。
-
-## 权限层级
-
-默认命令只读校验合同、Orca runtime、workspace、契约文件、Git HEAD 和父工作区：
+确认父工作区有 Git HEAD 且干净，Task Spec 已严格限定 1~3 个精确文件、3~5 项 Checklist 和验证 argv：
 
 ```powershell
-python -m tools.orca_automation specs/active/my-task.md
+orca skills get orca-cli
+orca skills get orchestration
+openspec validate <change-id> --strict --no-interactive
+python -m tools.orca_automation check specs/active/<task>.md
 ```
 
-启动一个隔离 worker，但通过门禁后保留 worktree，不提交或合流：
+`check` 不读取或写入 Orca Run/Task/Dispatch；它只检查合同、OpenSpec、workspace 清单和 Git 基线。
+
+## 2. 创建 Orca 原生资源
 
 ```powershell
-python -m tools.orca_automation specs/active/my-task.md --execute
+orca status --json
+orca orchestration run-create --objective "<objective>" --json
+orca orchestration task-create --spec "<bounded Task Spec and acceptance>" --json
+orca orchestration worker-start --task <task_id> --worktree new-child --name <name> --agent codex --setup run --json
 ```
 
-完整本地自动流程；`--merge` 隐含执行，多个依赖任务必须使用该模式：
+逐次复制回执中的完整 `run_id`、`task_id`、`dispatch_id` 和 worktree ID。不得保存自建 Dispatch/Terminal 映射，也不得因调用结果不确定而重复启动；先查询 Orca：
 
 ```powershell
-python -m tools.orca_automation `
-  specs/active/task-a.md `
-  specs/active/task-b.md `
-  --merge --cleanup
+orca orchestration dispatch-show --task <task_id> --json
+orca orchestration worker-show --dispatch <dispatch_id> --json
+orca orchestration worker-read --dispatch <dispatch_id> --limit 50 --json
 ```
 
-| 选项 | Orca 状态 | Git commit/merge | 删除成功 worktree | 远端 push |
-|---|---:|---:|---:|---:|
-| 默认 | 否 | 否 | 否 | 否 |
-| `--execute` | 是 | 否 | 否 | 否 |
-| `--merge` | 是 | 是 | 否 | 否 |
-| `--merge --cleanup` | 是 | 是 | 仅全部成功后 | 否 |
+## 3. 等待 worker_done 并运行项目 gate
 
-## 实际生命周期
-
-```text
-run-create → task-create → worker-start new-child --setup run
-          → check --wait → worker-show → 独立 Scope/TDD 门禁
-          → worker-release → 可选 commit/merge → 可选 worktree rm
+```powershell
+orca orchestration check --wait --types worker_done,escalation,question --timeout-ms 900000 --json
+python -m tools.orca_automation gate specs/active/<task>.md --worktree <exact-worker-path>
 ```
 
-每个 Delivery 在处理并释放 worker 后显式 ack。`worker_done` 只允许进入门禁；门禁重新读取 `git status`/`git diff --numstat`，并在 worker worktree 中逐条直接运行验证 argv。任何越界、超过 3 文件/300 行或 Exit Code 非 0 都拒绝合流。
+超时或空 Delivery 只是检查点；继续查询原生 Task/Dispatch/Worker，不创建本地等待循环或 attempt。worker_done 是 gate 的入口，不是成功证据。gate 重新读取 Git 差异并实际运行验证命令；失败时停止 integrate，master 和 OpenSpec archive 状态不变，worktree 保留。
 
-## 失败与恢复
+## 4. 成功 integrate、release 与精确清理
 
-- question 或 escalation 会暂停自动流程并保留 worker，等待真实决定。
-- 已明确失败的 worker terminal 通过 `worker-release` 释放；worktree 保留。
-- 同一 Task 最多 3 次失败尝试；耗尽后停止。
-- 合并冲突、门禁失败或 CLI 错误不会触发 `git reset`、push 或 worktree 删除。
-- 只有全流程成功且显式提供 `--cleanup` 才调用 `orca worktree rm`。
+```powershell
+python -m tools.orca_automation integrate specs/active/<task>.md --worktree <exact-worker-path> --parent <exact-parent-path>
+orca orchestration worker-release --dispatch <dispatch_id> --json
+orca orchestration check --ack <delivery_id> --json
+orca worktree rm --worktree id:<repoId>::<exactWorktreePath> --force --json
+```
 
-`tools/supervised_execution/` 仍是历史纯决策合同内核，不会启动 Orca，也不是本流水线入口。后续删除它必须通过独立变更完成，避免把迁移和自动执行混成一次破坏性改动。
+`integrate` 必须先复跑 gate，再创建任务 commit、执行 `openspec archive <change-id> --yes`、运行 `openspec validate --all --strict --no-interactive`，最后通过 `merge-tree --write-tree` 冲突预检本地合流。只有 integrate Exit Code 0 才能 release 并删除 worktree。它不 push、不 reset、不修改 remote，也不自动解决冲突。
+
+## 5. 失败、重试与恢复
+
+- question/escalation：在同一 Orca Run 中取得真实决定；项目工具不猜答案。
+- 已证明 failed/stopped：使用 `orca orchestration worker-start --task <task_id> --retry-of <dispatch_id> --worktree new-child --name <name> --agent codex --setup run --json`。placement 必须显式提供。
+- `outcome_unknown`：运行 `orca orchestration worker-stop --dispatch <dispatch_id> --json` 后复查；或明确运行 `worker-abandon` 并接受它不执行远端、进程或文件系统动作。
+- 已结算的成功或失败 worker：正常执行 `worker-release`。若回执为 `release_pending` 或 `release_unknown`，按回执的 recovery action 复查/重放；禁止用 `terminal close` 替代。
+- gate、归档校验或合流失败：不得修改 master、不得归档成功状态、不得删除 worktree。报告完整 ID、命令、Exit Code 与仍存资源。
+
+恢复会话只查询 Orca Run/Task/Dispatch/Worker/Worktree、OpenSpec 与 Git。`tools/orca_automation` 中不存在 wait/retry/release/Dispatch 状态机，也没有可反向控制流程的本地 ledger。

@@ -26,9 +26,9 @@
   - 真实 Orca 只读预检：按预期因缺少首个 Git commit 返回 Exit Code 2；前后 Run 均为 2 个且 ID 完全一致，证明未创建 Run。
   - 默认 `python` 为 3.8.6，旧合同内核全量测试不兼容；最低版本已如实改为 Python 3.10+，未把该失败冒充通过。
 
-## 5. 真实闭环加固
+## 5. Orca 原生生命周期迁移
 
-- [ ] 5.1 在 Orca 非零退出时先解析并保留完整 JSON 回执，使启动阶段、Dispatch、effects 与 residualResources 可被确定性恢复。
-- [ ] 5.2 将 `worker-start` 恢复改为有界对账状态机：优先使用精确回执，其次等待唯一 Run/Task Dispatch，拒绝未知或歧义副作用且不重复启动。
-- [ ] 5.3 在父工作区变更前完成 worker commit 合流冲突预检，并验证 merge commit 父节点与最终干净状态。
-- [ ] 5.4 运行真实 Orca 成功闭环与受控失败闭环，记录 Run/Task/Dispatch、Exit Code、合流、清理和失败现场保留证据。
+- [x] 5.1 修订 proposal、design 与能力增量，明确 Orca 独占 Run/Task/Dispatch/Worker/Terminal/Worktree 状态，项目不再实现对账、等待、重试、release 或恢复状态机。
+- [x] 5.2 更新根规则、控制清单和 operations/coordinator 指南，使 coordinator 在读取版本匹配技能后直接调用 Orca 公共命令。
+- [x] 5.3 将项目 CLI 收敛为确定性 `check`、`gate`、`integrate`，退役 `pipeline.py`、client 生命周期语义和 fake lifecycle 测试，同时保留合同、门禁、前置检查和安全合流价值。
+- [x] 5.4 运行真实 Orca 成功闭环与受控失败闭环，记录完整 Run/Task/Dispatch/Worker/Worktree ID、Exit Code、commit/归档/合流/release/清理及失败现场恢复证据。

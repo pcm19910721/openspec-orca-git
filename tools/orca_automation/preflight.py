@@ -1,4 +1,4 @@
-"""Read-only preconditions for the Orca automation pipeline."""
+"""Read-only Task Spec, OpenSpec, workspace, and Git preconditions."""
 
 from __future__ import annotations
 
@@ -70,14 +70,6 @@ def inspect_preconditions(
         for reference in task.contract_refs:
             if not (root / reference).is_file():
                 errors.append("contract does not exist: %s" % reference)
-
-    try:
-        status = client.orca(["status"])
-        runtime = status.get("runtime", {})
-        if runtime.get("state") != "ready" or runtime.get("reachable") is not True:
-            errors.append("Orca runtime is not ready and reachable")
-    except CommandError as exc:
-        errors.append("Orca status failed: %s" % exc)
 
     has_head = False
     if not workspace_errors:

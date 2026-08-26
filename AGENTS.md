@@ -67,11 +67,12 @@ Exit Code 0 是任务完成的唯一验收标准。口头说明、“看起来�
 - 报告完成前必须确认：契约未被越权修改、实际文件和 diff 规模未越界、Checklist 已完成、全部自动化验证 Exit Code 0、相关 OpenSpec 严格校验通过。
 - 不得擅自提交、推送、创建 remote、安装可选依赖或修改 Git 历史。
 
-## Orca 全自动执行
+## Orca 原生生命周期
 
-- 需要 Orca 自动实施时，必须使用 `python -m tools.orca_automation <Task-Spec...>` 作为统一入口，不得另建 BMAD 角色流程或用自由文本脚本冒充协调器。
-- 默认模式只做只读预检；`--execute` 才授权创建 Orca Run、Task 和隔离 worker，但不授权 Git commit 或 merge。
-- `--merge` 表示操作者明确授权流水线在独立门禁通过后创建任务 commit 并本地合流；它不授权 push、reset、remote 变更或冲突自动解决。
-- `--cleanup` 只允许与 `--merge` 同用，并且只能删除已成功合流的任务 worktree；所有失败现场必须保留。
-- coordinator 必须把 `worker_done` 仅当作进入验证阶段的信号，独立核对 Git 差异、3-5-300 和全部验证命令 Exit Code 后才能接受。
-- Orca question 或 escalation 必须暂停自动流程并取得真实决定，不得由执行器猜测答案。
+- 每次 Orca 操作前必须运行 `orca skills get orca-cli` 读取当前二进制的版本匹配指南；涉及 Run、Task、Dispatch 或受监督 Worker 时再读取 `orca skills get orchestration`，不得凭记忆猜命令。
+- Orca 是 Run、Task、Dispatch、Worker、Terminal、Worktree 的身份、状态、重试、release 和资源恢复唯一事实源。coordinator 直接调用 Orca 公共命令，并始终复制回执中的完整精确 ID。
+- 项目 CLI 只提供确定性 `check`、`gate`、`integrate`：合同/OpenSpec/Git 基线检查、精确 worker worktree 的 Scope Lock/3-5-300/测试门禁，以及 commit/OpenSpec archive/严格校验/本地安全合流。
+- 项目代码不得等待或轮询 Orca 消息、维护 attempt 计数、保存 Dispatch/Terminal 映射、递归猜测事件结构，或持久化可反向控制流程的本地 ledger；本地记录只能是只读审计证据。
+- `worker_done` 仅允许进入项目 `gate`。全部验证 Exit Code 0 后才可 `integrate`；成功合流后执行 `worker-release`，最后用完整 worktree ID 调用 `orca worktree rm`。
+- 失败时不得修改 master、归档 OpenSpec 或删除 worktree。重试使用 Orca `retry-of`；`outcome_unknown`、`release_pending` 和 `release_unknown` 按 Orca 原生回执恢复，`terminal close` 不得替代 `worker-release`。
+- Orca question 或 escalation 必须暂停并取得真实决定；不得由项目执行器猜测答案。禁止自动 push、reset、remote 变更或冲突解决。

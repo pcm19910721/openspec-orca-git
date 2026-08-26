@@ -102,12 +102,14 @@ openspec validate --all --strict --no-interactive
 
 文档入口见 `docs/README.md`，Orca 完整生命周期见 `docs/operations/orca-lifecycle.md`。
 
-## Orca 全自动执行
+## Orca 原生协调与项目门禁
 
-复制并填写 `specs/templates/task_spec.template.md` 后，先运行只读预检：
+复制并填写 `specs/templates/task_spec.template.md` 后，项目工具先做只读确定性检查：
 
 ```powershell
-python -m tools.orca_automation specs/active/<task>.md
+python -m tools.orca_automation check specs/active/<task>.md
 ```
 
-建立 Git 基线且父工作区干净后，使用 `--execute` 启动隔离 worker；使用 `--merge --cleanup` 才会在独立门禁通过后提交、合流并清理成功 worktree。该入口不会自动 push 或 reset。完整说明见 `docs/operations/orca-automation.md`。
+coordinator 先读取 `orca skills get orca-cli`，需要结构化协调时再读取 `orca skills get orchestration`，然后直接使用 Orca 原生命令创建 Run/Task、启动 worker 并处理 Dispatch。项目 Python 不创建、等待、重试、release 或清理 Orca 资源。
+
+收到 `worker_done` 后，对 Orca 回执中的精确 worktree 运行 `gate`；只有门禁 Exit Code 0 才运行 `integrate`。成功合流后 coordinator 执行 `worker-release`，最后以完整精确 ID 调用 `orca worktree rm`。失败时 master、OpenSpec archive 状态和 worktree 保持不变。完整顺序见 `docs/operations/orca-automation.md`。

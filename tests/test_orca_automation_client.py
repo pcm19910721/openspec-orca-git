@@ -1,6 +1,9 @@
-import json
+import os
 import subprocess
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 from tools.orca_automation.client import CommandError, ProcessClient
 
@@ -20,34 +23,8 @@ def completed(code=0, stdout="", stderr=""):
 
 
 class ProcessClientTests(unittest.TestCase):
-    def test_orca_parses_success_envelope(self):
-        runner = FakeRunner([completed(stdout='{"ok":true,"result":{"state":"ready"}}')])
-        client = ProcessClient(runner=runner)
-        self.assertEqual("ready", client.orca(["status"])["state"])
-        self.assertEqual(("orca", "status", "--json"), runner.calls[0][0])
-
-    def test_orca_rejects_failed_envelope(self):
-        runner = FakeRunner([completed(stdout='{"ok":false,"error":{"code":"bad"}}')])
-        with self.assertRaisesRegex(CommandError, "bad"):
-            ProcessClient(runner=runner).orca(["status"])
-
-    def test_orca_preserves_nonzero_structured_envelope(self):
-        envelope = {
-            "ok": False,
-            "error": {"code": "worker_start_failed"},
-            "result": {
-                "stage": "agent_readiness",
-                "dispatch": {"id": "ctx_exact"},
-                "effects": [{"kind": "worktree", "detail": "x" * 5000}],
-                "residualResources": [{"kind": "worktree", "id": "repo::/worker"}],
-            },
-        }
-        runner = FakeRunner([completed(code=1, stdout=json.dumps(envelope))])
-        with self.assertRaisesRegex(CommandError, "worker_start_failed") as raised:
-            ProcessClient(runner=runner).orca(["orchestration", "worker-start"])
-        self.assertEqual(envelope, raised.exception.envelope)
-        self.assertEqual("ctx_exact", raised.exception.as_dict()["orcaEnvelope"]["result"]["dispatch"]["id"])
-        self.assertLessEqual(len(raised.exception.stdout), 4000)
+    def test_client_has_no_orca_lifecycle_method(self):
+        self.assertFalse(hasattr(ProcessClient(), "orca"))
 
     def test_nonzero_command_has_bounded_diagnostic(self):
         runner = FakeRunner([completed(code=7, stderr="x" * 9000)])
@@ -61,6 +38,15 @@ class ProcessClientTests(unittest.TestCase):
         result = ProcessClient(runner=runner).run(["git", "status"], cwd=".")
         self.assertEqual(0, result.returncode)
         self.assertEqual(("git", "status"), runner.calls[0][0])
+
+    @unittest.skipUnless(os.name == "nt", "Windows command shim behavior")
+    def test_default_runner_resolves_cmd_shim_from_path(self):
+        with tempfile.TemporaryDirectory() as folder:
+            shim = Path(folder) / "project-tool.cmd"
+            shim.write_text("@echo PROJECT_TOOL_OK\r\n", encoding="utf-8")
+            with mock.patch.dict(os.environ, {"PATH": folder + os.pathsep + os.environ["PATH"]}):
+                result = ProcessClient().run(["project-tool"])
+        self.assertEqual("PROJECT_TOOL_OK", result.stdout.strip())
 
 
 if __name__ == "__main__":
