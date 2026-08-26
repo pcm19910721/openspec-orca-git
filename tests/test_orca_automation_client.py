@@ -1,5 +1,9 @@
+import os
 import subprocess
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 from tools.orca_automation.client import CommandError, ProcessClient
 
@@ -34,6 +38,15 @@ class ProcessClientTests(unittest.TestCase):
         result = ProcessClient(runner=runner).run(["git", "status"], cwd=".")
         self.assertEqual(0, result.returncode)
         self.assertEqual(("git", "status"), runner.calls[0][0])
+
+    @unittest.skipUnless(os.name == "nt", "Windows command shim behavior")
+    def test_default_runner_resolves_cmd_shim_from_path(self):
+        with tempfile.TemporaryDirectory() as folder:
+            shim = Path(folder) / "project-tool.cmd"
+            shim.write_text("@echo PROJECT_TOOL_OK\r\n", encoding="utf-8")
+            with mock.patch.dict(os.environ, {"PATH": folder + os.pathsep + os.environ["PATH"]}):
+                result = ProcessClient().run(["project-tool"])
+        self.assertEqual("PROJECT_TOOL_OK", result.stdout.strip())
 
 
 if __name__ == "__main__":

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Sequence
@@ -35,8 +37,13 @@ class CommandError(RuntimeError):
 
 
 def _default_runner(argv: Sequence[str], cwd: Path, timeout: int) -> subprocess.CompletedProcess:
+    command = list(argv)
+    if os.name == "nt":
+        resolved = shutil.which(command[0])
+        if resolved:
+            command[0] = resolved
     return subprocess.run(
-        list(argv), cwd=str(cwd), timeout=timeout, shell=False,
+        command, cwd=str(cwd), timeout=timeout, shell=False,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         universal_newlines=True, encoding="utf-8", errors="replace",
     )
