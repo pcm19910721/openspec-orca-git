@@ -1,5 +1,7 @@
 # Task Spec: Orca 全自动真实冒烟
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：由 Orca 在隔离子 worktree 中创建一份可自动验收的真实执行证据，并由 coordinator 完成验证、合流和清理闭环。

@@ -1,5 +1,7 @@
 # Task Spec: 削减 fake Orca 生命周期测试
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：删除已禁用 pipeline 的大段 fake 生命周期类与行为测试，使最终删除可满足 300 行限制。
