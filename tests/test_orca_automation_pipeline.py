@@ -105,6 +105,69 @@ class StartedButErroredClient(FakeClient):
         return super().orca(args, timeout)
 
 
+class StructuredStartErrorClient(FakeClient):
+    def __init__(self, state="succeeded"):
+        super().__init__()
+        self.state = state
+
+    def orca(self, args, timeout=None):
+        command = args[1]
+        if command == "worker-start":
+            self.calls.append(tuple(args))
+            envelope = {
+                "ok": False,
+                "error": {"code": "worker_start_outcome_unknown"},
+                "result": {
+                    "dispatch": {"id": "dispatch-exact"},
+                    "worker": {"state": self.state},
+                    "worktree": {"id": "repo::/exact", "path": "/exact"},
+                },
+            }
+            raise CommandError(
+                "Orca returned worker_start_outcome_unknown",
+                ("orca",) + tuple(args), 1, envelope=envelope,
+            )
+        if command == "worker-list":
+            self.calls.append(tuple(args))
+            return {"workers": []}
+        return super().orca(args, timeout)
+
+
+class DelayedDispatchClient(StartedButErroredClient):
+    def __init__(self):
+        super().__init__()
+        self.list_attempts = 0
+
+    def orca(self, args, timeout=None):
+        if args[1] == "worker-list":
+            self.list_attempts += 1
+            self.calls.append(tuple(args))
+            if self.list_attempts == 1:
+                return {"workers": []}
+        return super().orca(args, timeout)
+
+
+class StructuredShowRaceClient(StructuredStartErrorClient):
+    def orca(self, args, timeout=None):
+        if args[1] == "worker-start":
+            self.calls.append(tuple(args))
+            envelope = {
+                "ok": False, "error": {"code": "worker_start_failed"},
+                "result": {"dispatch": {"id": "dispatch-exact"}},
+            }
+            raise CommandError("structured start failure", ("orca",) + tuple(args), 1, envelope=envelope)
+        if args[1] == "worker-show":
+            self.calls.append(tuple(args))
+            raise CommandError("settlement race", ("orca",) + tuple(args), 1, "tab_not_found")
+        if args[1] == "worker-list":
+            self.calls.append(tuple(args))
+            return {"workers": [{
+                "dispatchId": "dispatch-exact", "taskId": "orca-task-1", "runId": self.run_id,
+                "workerState": "succeeded", "resource": {"worktreeId": "repo::/exact"},
+            }]}
+        return super().orca(args, timeout)
+
+
 class PipelineTests(unittest.TestCase):
     def test_dependency_order_and_supervised_commands(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -212,6 +275,54 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual([("/w1", "repo::/w1")], verified)
             self.assertFalse(any(call[1] == "worker-show" for call in client.calls))
             self.assertFalse(any(call[:2] == ("worktree", "show") for call in client.calls))
+
+    def test_start_error_prefers_exact_structured_receipt(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "a.md"; source.write_text("A", encoding="utf-8")
+            client = StructuredStartErrorClient()
+            verified = []
+            report = execute_tasks(
+                client, (contract(source, "first"),), Path(folder),
+                gate_check=lambda _c, task, path: GateReport((task.allowed_files[0],), 1, (), ()),
+                on_verified=lambda task, path, wid, gate: verified.append((path, wid)),
+            )
+            self.assertTrue(report.ok)
+            self.assertEqual([("/exact", "repo::/exact")], verified)
+            self.assertFalse(any(call[1] == "worker-list" for call in client.calls))
+            self.assertEqual(1, len([call for call in client.calls if call[1] == "worker-start"]))
+
+    def test_start_error_waits_for_delayed_unique_dispatch(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "a.md"; source.write_text("A", encoding="utf-8")
+            client = DelayedDispatchClient()
+            report = execute_tasks(
+                client, (contract(source, "first"),), Path(folder),
+                gate_check=lambda _c, task, path: GateReport((task.allowed_files[0],), 1, (), ()),
+            )
+            self.assertTrue(report.ok)
+            self.assertEqual(2, client.list_attempts)
+            self.assertEqual(1, len([call for call in client.calls if call[1] == "worker-start"]))
+
+    def test_start_error_preserves_outcome_unknown_without_restart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "a.md"; source.write_text("A", encoding="utf-8")
+            client = StructuredStartErrorClient(state="outcome_unknown")
+            report = execute_tasks(client, (contract(source, "first"),), Path(folder))
+            self.assertFalse(report.ok)
+            self.assertIn("not actionable", report.errors[0])
+            self.assertEqual(1, len([call for call in client.calls if call[1] == "worker-start"]))
+            self.assertFalse(any(call[1] == "worker-release" for call in client.calls))
+
+    def test_structured_dispatch_falls_back_to_list_during_show_race(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "a.md"; source.write_text("A", encoding="utf-8")
+            client = StructuredShowRaceClient()
+            report = execute_tasks(
+                client, (contract(source, "first"),), Path(folder),
+                gate_check=lambda _c, task, path: GateReport((task.allowed_files[0],), 1, (), ()),
+            )
+            self.assertTrue(report.ok)
+            self.assertEqual(1, len([call for call in client.calls if call[1] == "worker-start"]))
 
 
 if __name__ == "__main__":

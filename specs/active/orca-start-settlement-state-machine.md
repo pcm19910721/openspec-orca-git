@@ -38,12 +38,14 @@
 
 ## Checklist
 
-- [ ] 1. **RED**：复现结构化错误回执未被采用以及 Dispatch 延迟可见时旧实现立即失败。
-- [ ] 2. **GREEN**：优先采用精确回执；缺失时有界等待唯一新 Dispatch。
-- [ ] 3. **REFACTOR**：ready 继续等待、settled 进入结算、unknown/歧义安全停止且不重复启动。
-- [ ] 4. **SCOPE**：只修改两个白名单文件且总 diff 不超过 300 行。
-- [ ] 5. **VERIFY**：pipeline 定向测试与严格 OpenSpec 校验 Exit Code 0。
+- [x] 1. **RED**：复现结构化错误回执未被采用以及 Dispatch 延迟可见时旧实现立即失败。
+- [x] 2. **GREEN**：优先采用精确回执；缺失时有界等待唯一新 Dispatch。
+- [x] 3. **REFACTOR**：ready 继续等待、settled 进入结算、unknown/歧义安全停止且不重复启动。
+- [x] 4. **SCOPE**：只修改两个白名单文件且总 diff 不超过 300 行。
+- [x] 5. **VERIFY**：pipeline 定向测试与严格 OpenSpec 校验 Exit Code 0。
 
 ## 验证证据
 
-- 待实施。
+- RED：结构化精确 Dispatch、延迟可见唯一 Dispatch 与 worker-show 结算竞态测试在旧实现中均 Exit Code 1。
+- GREEN/REFACTOR：优先采用错误 envelope 的精确 Dispatch；缺失时最多 8 次有界查询；歧义、缺失与 outcome_unknown 停止且不释放或重复启动。
+- VERIFY：pipeline 定向测试 12/12 通过，严格 OpenSpec 校验通过，均 Exit Code 0。

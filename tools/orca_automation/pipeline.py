@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
@@ -135,21 +136,55 @@ def _worker_state(value: Dict[str, Any]) -> str:
     return state if isinstance(state, str) else ""
 
 
+def _dispatch_id(value: Any) -> str:
+    if not isinstance(value, dict):
+        return ""
+    direct = value.get("dispatchId") or value.get("dispatch_id")
+    if isinstance(direct, str):
+        return direct
+    dispatch = value.get("dispatch")
+    if isinstance(dispatch, dict) and isinstance(dispatch.get("id"), str):
+        return dispatch["id"]
+    for child in value.values():
+        found = _dispatch_id(child)
+        if found:
+            return found
+    return ""
+
+
+def _structured_start_receipt(error: CommandError) -> Tuple[str, Dict[str, Any]]:
+    envelope = error.envelope
+    if not isinstance(envelope, dict):
+        return "", {}
+    result = envelope.get("result")
+    receipt = result if isinstance(result, dict) else envelope
+    return _dispatch_id(receipt), receipt
+
+
 def _reconcile_dispatch(
     client: ProcessClient, run_id: str, task_id: str, known: set,
+    attempts: int = 8, delay_seconds: float = 0.25,
 ) -> Tuple[str, Dict[str, Any]]:
-    listing = client.orca(["orchestration", "worker-list"])
-    workers = listing.get("workers")
-    if not isinstance(workers, list):
-        return "", {}
-    candidates = [
-        item for item in workers
-        if isinstance(item, dict)
-        and item.get("runId") == run_id
-        and item.get("taskId") == task_id
-        and isinstance(item.get("dispatchId"), str)
-        and item["dispatchId"] not in known
-    ]
+    candidates: List[Dict[str, Any]] = []
+    for attempt in range(attempts):
+        listing = client.orca(["orchestration", "worker-list"])
+        workers = listing.get("workers")
+        if not isinstance(workers, list):
+            return "", {}
+        candidates = [
+            item for item in workers
+            if isinstance(item, dict)
+            and item.get("runId") == run_id
+            and item.get("taskId") == task_id
+            and isinstance(item.get("dispatchId"), str)
+            and item["dispatchId"] not in known
+        ]
+        if len(candidates) == 1:
+            break
+        if len(candidates) > 1:
+            return "", {}
+        if attempt + 1 < attempts:
+            time.sleep(delay_seconds)
     if len(candidates) != 1:
         return "", {}
     candidate = candidates[0]
@@ -231,10 +266,25 @@ def execute_tasks(
                 started = client.orca(start_args, timeout=max(60, start_timeout_ms // 1000 + 30))
                 dispatch_id = _id(started, "dispatch")
             except CommandError as exc:
+                dispatch_id, shown = _structured_start_receipt(exc)
                 try:
-                    dispatch_id, shown = _reconcile_dispatch(
-                        client, run_id, orca_task_id, known_dispatches,
-                    )
+                    if dispatch_id:
+                        state = _worker_state(shown)
+                        worktree_id, worktree_path = _worktree(shown)
+                        if not state or not worktree_id or not worktree_path:
+                            try:
+                                shown = client.orca(["orchestration", "worker-show", "--dispatch", dispatch_id])
+                            except CommandError:
+                                reconciled_id, reconciled = _reconcile_dispatch(
+                                    client, run_id, orca_task_id, known_dispatches,
+                                )
+                                if reconciled_id != dispatch_id:
+                                    raise
+                                shown = reconciled
+                    else:
+                        dispatch_id, shown = _reconcile_dispatch(
+                            client, run_id, orca_task_id, known_dispatches,
+                        )
                 except CommandError:
                     dispatch_id, shown = "", None
                 if not dispatch_id or shown is None:
