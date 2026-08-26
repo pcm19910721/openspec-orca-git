@@ -1,5 +1,7 @@
 # Task Spec: Orca worker release 有界恢复
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：worker 成功后若首次 release 因终端关闭竞态失败，coordinator 安全重放一次幂等 release，再继续独立 gate 与合流。

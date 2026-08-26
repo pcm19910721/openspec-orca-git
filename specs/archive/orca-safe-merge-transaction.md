@@ -1,5 +1,7 @@
 # Task Spec: Orca 安全合流事务
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：worker commit 合流前锁定父 HEAD、执行无工作树冲突预检，合流后验证双父节点和父工作区干净。

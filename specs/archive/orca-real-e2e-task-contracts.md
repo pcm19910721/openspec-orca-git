@@ -1,5 +1,7 @@
 # Task Spec: Orca 原生真实验收任务合同
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：准备一个可完整 integrate 的成功 Task 和一个必然 gate 失败的受控失败 Task。
