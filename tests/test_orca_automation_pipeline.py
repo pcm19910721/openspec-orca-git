@@ -68,6 +68,36 @@ class ReleaseRaceClient(FakeClient):
         return super().orca(args, timeout)
 
 
+class StartedButErroredClient(FakeClient):
+    def __init__(self, candidate_count=1):
+        super().__init__()
+        self.candidate_count = candidate_count
+
+    def orca(self, args, timeout=None):
+        command = args[1]
+        if command == "worker-start":
+            self.calls.append(tuple(args))
+            self.timeouts.append((command, timeout))
+            raise CommandError("start receipt failed", ("orca",) + tuple(args), 1, "terminal_exited")
+        if command == "worker-list":
+            self.calls.append(tuple(args))
+            return {"workers": [
+                {
+                    "dispatchId": "dispatch-%s" % (number + 1),
+                    "taskId": "orca-task-1", "runId": self.run_id,
+                    "workerState": "succeeded", "dispatchStatus": "completed",
+                }
+                for number in range(self.candidate_count)
+            ]}
+        if command == "worker-show":
+            self.calls.append(tuple(args))
+            return {
+                "worker": {"state": "succeeded", "worktree_id": "repo::/w1"},
+                "terminal": {"worktreeId": "repo::/w1", "worktreePath": "/w1"},
+            }
+        return super().orca(args, timeout)
+
+
 class PipelineTests(unittest.TestCase):
     def test_dependency_order_and_supervised_commands(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -134,6 +164,32 @@ class PipelineTests(unittest.TestCase):
             start = next(call for call in client.calls if call[1] == "worker-start")
             self.assertEqual("300000", start[start.index("--timeout-ms") + 1])
             self.assertIn(("worker-start", 330), client.timeouts)
+
+    def test_start_error_adopts_unique_settled_dispatch_without_restarting(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "a.md"; source.write_text("A", encoding="utf-8")
+            client = StartedButErroredClient()
+            verified = []
+            report = execute_tasks(
+                client, (contract(source, "first"),), Path(folder),
+                gate_check=lambda _c, task, path: GateReport((task.allowed_files[0],), 1, (), ()),
+                on_verified=lambda task, path, wid, gate: verified.append((path, wid)),
+            )
+            self.assertTrue(report.ok)
+            self.assertEqual([("/w1", "repo::/w1")], verified)
+            self.assertEqual(1, len([call for call in client.calls if call[1] == "worker-start"]))
+            self.assertFalse(any(call[1] == "check" for call in client.calls))
+
+    def test_start_error_rejects_missing_or_ambiguous_dispatch(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "a.md"; source.write_text("A", encoding="utf-8")
+            for candidate_count in (0, 2):
+                with self.subTest(candidate_count=candidate_count):
+                    client = StartedButErroredClient(candidate_count)
+                    report = execute_tasks(client, (contract(source, "first"),), Path(folder))
+                    self.assertFalse(report.ok)
+                    self.assertIn("no unique Dispatch", report.errors[0])
+                    self.assertEqual(1, len([call for call in client.calls if call[1] == "worker-start"]))
 
 
 if __name__ == "__main__":

@@ -62,6 +62,10 @@ def _id(value: Dict[str, Any], entity: str) -> str:
 
 
 def _worktree(value: Dict[str, Any]) -> Tuple[str, str]:
+    direct_id = value.get("worktreeId") or value.get("worktree_id")
+    direct_path = value.get("worktreePath") or value.get("worktree_path")
+    if isinstance(direct_id, str) and isinstance(direct_path, str):
+        return direct_id, direct_path
     nested = value.get("worktree")
     if isinstance(nested, dict):
         worktree_id = nested.get("id") or nested.get("worktreeId")
@@ -125,6 +129,34 @@ def _release_worker(client: ProcessClient, dispatch_id: str) -> None:
         client.orca(args)
 
 
+def _worker_state(value: Dict[str, Any]) -> str:
+    worker = value.get("worker")
+    state = worker.get("state") if isinstance(worker, dict) else None
+    return state if isinstance(state, str) else ""
+
+
+def _reconcile_dispatch(
+    client: ProcessClient, run_id: str, task_id: str, known: set,
+) -> Tuple[str, Dict[str, Any]]:
+    listing = client.orca(["orchestration", "worker-list"])
+    workers = listing.get("workers")
+    if not isinstance(workers, list):
+        return "", {}
+    candidates = [
+        item for item in workers
+        if isinstance(item, dict)
+        and item.get("runId") == run_id
+        and item.get("taskId") == task_id
+        and isinstance(item.get("dispatchId"), str)
+        and item["dispatchId"] not in known
+    ]
+    if len(candidates) != 1:
+        return "", {}
+    dispatch_id = candidates[0]["dispatchId"]
+    shown = client.orca(["orchestration", "worker-show", "--dispatch", dispatch_id])
+    return dispatch_id, shown
+
+
 def execute_tasks(
     client: ProcessClient,
     tasks: Sequence[TaskContract],
@@ -162,6 +194,7 @@ def execute_tasks(
         orca_ids[task.task_id] = orca_task_id
 
         retry_of = ""
+        known_dispatches: set = set()
         for attempt in range(1, max_attempts + 1):
             start_args = [
                 "orchestration", "worker-start", "--task", orca_task_id,
@@ -170,46 +203,70 @@ def execute_tasks(
             ]
             if retry_of:
                 start_args += ["--retry-of", retry_of]
+            event = None
+            delivery_id = ""
+            shown: Optional[Dict[str, Any]] = None
+            settled_without_delivery = False
             try:
                 started = client.orca(start_args, timeout=max(60, start_timeout_ms // 1000 + 30))
                 dispatch_id = _id(started, "dispatch")
             except CommandError as exc:
-                results.append(TaskExecution(task.task_id, orca_task_id, "", "", "", None, (str(exc),)))
-                return PipelineReport(run_id, tuple(results), ("worker-start failed",))
+                try:
+                    dispatch_id, shown = _reconcile_dispatch(
+                        client, run_id, orca_task_id, known_dispatches,
+                    )
+                except CommandError:
+                    dispatch_id, shown = "", None
+                if not dispatch_id or shown is None:
+                    results.append(TaskExecution(task.task_id, orca_task_id, "", "", "", None, (str(exc),)))
+                    return PipelineReport(run_id, tuple(results), ("worker-start failed and no unique Dispatch was found",))
+                state = _worker_state(shown)
+                if state in ("succeeded", "failed", "stopped"):
+                    event = {
+                        "type": "worker_done", "taskId": orca_task_id,
+                        "dispatchId": dispatch_id,
+                        "outcome": "succeeded" if state == "succeeded" else "failed",
+                    }
+                    settled_without_delivery = True
+                elif state != "ready":
+                    results.append(TaskExecution(task.task_id, orca_task_id, dispatch_id, "", "", None, ("reconciled worker state is %s" % (state or "unknown"),)))
+                    return PipelineReport(run_id, tuple(results), ("worker-start outcome is not actionable",))
             if not dispatch_id:
                 return PipelineReport(run_id, tuple(results), ("worker-start response has no Dispatch ID",))
+            known_dispatches.add(dispatch_id)
 
-            event = None
-            delivery_id = ""
-            for _ in range(max_waits):
-                delivery = client.orca([
-                    "orchestration", "check", "--wait", "--types",
-                    "worker_done,escalation,question", "--timeout-ms", str(wait_timeout_ms),
-                ], timeout=max(60, wait_timeout_ms // 1000 + 30))
-                event = _matching_event(delivery, orca_task_id, dispatch_id)
-                if event:
-                    delivery_id = _delivery_id(delivery)
-                    break
+            if event is None:
+                for _ in range(max_waits):
+                    delivery = client.orca([
+                        "orchestration", "check", "--wait", "--types",
+                        "worker_done,escalation,question", "--timeout-ms", str(wait_timeout_ms),
+                    ], timeout=max(60, wait_timeout_ms // 1000 + 30))
+                    event = _matching_event(delivery, orca_task_id, dispatch_id)
+                    if event:
+                        delivery_id = _delivery_id(delivery)
+                        break
             if not event:
                 results.append(TaskExecution(task.task_id, orca_task_id, dispatch_id, "", "", None, ("wait limit reached; worker retained",)))
                 return PipelineReport(run_id, tuple(results), ("worker did not settle",))
             if event.get("type") in ("question", "escalation"):
                 results.append(TaskExecution(task.task_id, orca_task_id, dispatch_id, "", "", None, ("worker requires coordinator decision",)))
                 return PipelineReport(run_id, tuple(results), ("automatic execution paused for decision",))
-            if not delivery_id:
+            if not delivery_id and not settled_without_delivery:
                 return PipelineReport(run_id, tuple(results), ("Orca Delivery has no acknowledgment ID",))
 
             outcome = _field(event, "outcome")
             if outcome != "succeeded":
                 _release_worker(client, dispatch_id)
-                client.orca(["orchestration", "check", "--ack", delivery_id])
+                if delivery_id:
+                    client.orca(["orchestration", "check", "--ack", delivery_id])
                 retry_of = dispatch_id
                 if attempt == max_attempts:
                     results.append(TaskExecution(task.task_id, orca_task_id, dispatch_id, "", "", None, ("worker failed after %s attempts" % attempt,)))
                     return PipelineReport(run_id, tuple(results), ("attempt budget exhausted",))
                 continue
 
-            shown = client.orca(["orchestration", "worker-show", "--dispatch", dispatch_id])
+            if shown is None:
+                shown = client.orca(["orchestration", "worker-show", "--dispatch", dispatch_id])
             worktree_id, worktree_path = _worktree(shown)
             if not worktree_id or not worktree_path:
                 results.append(TaskExecution(task.task_id, orca_task_id, dispatch_id, "", "", None, ("worker-show has no worktree identity",)))
@@ -221,7 +278,8 @@ def execute_tasks(
                 if gate.ok and on_verified:
                     on_verified(task, worktree_path, worktree_id, gate)
             finally:
-                client.orca(["orchestration", "check", "--ack", delivery_id])
+                if delivery_id:
+                    client.orca(["orchestration", "check", "--ack", delivery_id])
             results.append(TaskExecution(task.task_id, orca_task_id, dispatch_id, worktree_id, worktree_path, gate, errors))
             if errors:
                 return PipelineReport(run_id, tuple(results), errors)
