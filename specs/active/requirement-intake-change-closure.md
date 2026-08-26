@@ -69,10 +69,10 @@
 
 ## Checklist
 
-- [ ] 1. **EVIDENCE**：核对两个 Task Spec、两次 gate 和提交记录，不把单人模式写成不存在的子 Worktree。
-- [ ] 2. **SCOPE**：只更新本 Task Spec 与 change 的任务清单，总 diff 不超过 300 行。
-- [ ] 3. **VALIDATE**：运行机器合同全部验证 argv，均取得 Exit Code 0。
-- [ ] 4. **READY**：确认 change 已满足归档前条件，归档动作由本任务 gate 之后的集成阶段执行。
+- [x] 1. **EVIDENCE**：核对两个 Task Spec、两次 gate 和提交记录，不把单人模式写成不存在的子 Worktree。
+- [x] 2. **SCOPE**：只更新本 Task Spec 与 change 的任务清单，总 diff 不超过 300 行。
+- [x] 3. **VALIDATE**：运行机器合同全部验证 argv，均取得 Exit Code 0。
+- [x] 4. **READY**：确认 change 已满足归档前条件，归档动作由本任务 gate 之后的集成阶段执行。
 
 ## 自动化验证测试命令
 
@@ -84,12 +84,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-project.ps1 -Roo
 ```
 
 - 所有命令预期退出码：0
-- 实际退出码与结果：待记录
+- 实际退出码与结果：四条命令均为 0；40 项单元测试通过，change 与全量 OpenSpec 严格校验通过，项目检查无错误和警告。
 
 ## 完成证据
 
 - 实施任务提交：`e36aed5`（根规则与治理测试）、`29b35b8`（用户与维护者说明）
 - 项目 gate：两个 Task Spec 均在精确当前工作区 `E:\xiangmuguize` 通过；本次为单人模式，未创建子 Worker Worktree。
-- 修改文件与 diff：待记录
-- 自动化验证：待记录
-- 归档状态：待执行
+- 修改文件与 diff：2 个白名单文件，共 28 行（新增与删除合计）。
+- 自动化验证：机器合同 4 条 validation 均为 Exit Code 0；项目 `gate` 通过。
+- 归档状态：归档前条件已满足，待本任务 gate 与提交完成后执行。
