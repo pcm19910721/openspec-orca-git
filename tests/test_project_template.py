@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -99,6 +100,17 @@ class ProjectTemplateTests(unittest.TestCase):
             (target / "AGENTS.md").read_bytes(),
         )
         self.assertFalse((ROOT / "templates" / "project" / "AGENTS.md.template").exists())
+
+    def test_agents_copy_preserves_crlf_bytes_and_is_idempotent(self):
+        source = self.case / "source-agents.md"
+        source.write_bytes(b"# AGENTS\r\n\r\nRules\r\n")
+        target = self.case / "crlf-target"
+        with mock.patch.object(template, "canonical_files", return_value=(("AGENTS.md", source),)):
+            first = template.apply_templates(target, "CRLF")
+            second = template.apply_templates(target, "CRLF")
+        self.assertTrue(first["ok"])
+        self.assertEqual(source.read_bytes(), (target / "AGENTS.md").read_bytes())
+        self.assertEqual("unchanged", second["actions"][0]["action"])
 
     def test_initialize_dry_run_and_apply(self):
         target = self.case / "initialize"
