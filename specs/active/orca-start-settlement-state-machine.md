@@ -48,4 +48,5 @@
 
 - RED：结构化精确 Dispatch、延迟可见唯一 Dispatch 与 worker-show 结算竞态测试在旧实现中均 Exit Code 1。
 - GREEN/REFACTOR：优先采用错误 envelope 的精确 Dispatch；缺失时最多 8 次有界查询；歧义、缺失与 outcome_unknown 停止且不释放或重复启动。
-- VERIFY：pipeline 定向测试 12/12 通过，严格 OpenSpec 校验通过，均 Exit Code 0。
+- 真实回归：首次新 Run 中 Task/Dispatch 已完成但 `worker-list` 对账窗未采用；增加 `dispatch-show --task` 作为 Run/Task 精确事实源，再以 worker-list 处理资源竞态。
+- VERIFY：pipeline 定向测试 13/13 通过，严格 OpenSpec 校验通过，均 Exit Code 0。

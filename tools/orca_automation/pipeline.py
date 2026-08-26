@@ -161,12 +161,38 @@ def _structured_start_receipt(error: CommandError) -> Tuple[str, Dict[str, Any]]
     return _dispatch_id(receipt), receipt
 
 
+def _dispatch_from_task(
+    client: ProcessClient, run_id: str, task_id: str, known: set,
+) -> Tuple[str, Dict[str, Any]]:
+    try:
+        shown = client.orca(["orchestration", "dispatch-show", "--task", task_id])
+    except CommandError:
+        return "", {}
+    dispatch = shown.get("dispatch")
+    if not isinstance(dispatch, dict):
+        return "", {}
+    dispatch_id = dispatch.get("id")
+    dispatch_run = dispatch.get("runId") or dispatch.get("run_id")
+    dispatch_task = dispatch.get("taskId") or dispatch.get("task_id")
+    if not isinstance(dispatch_id, str) or dispatch_id in known:
+        return "", {}
+    if dispatch_run != run_id or dispatch_task != task_id:
+        return "", {}
+    try:
+        return dispatch_id, client.orca(["orchestration", "worker-show", "--dispatch", dispatch_id])
+    except CommandError:
+        return "", {}
+
+
 def _reconcile_dispatch(
     client: ProcessClient, run_id: str, task_id: str, known: set,
     attempts: int = 8, delay_seconds: float = 0.25,
 ) -> Tuple[str, Dict[str, Any]]:
     candidates: List[Dict[str, Any]] = []
     for attempt in range(attempts):
+        dispatch_id, shown = _dispatch_from_task(client, run_id, task_id, known)
+        if dispatch_id:
+            return dispatch_id, shown
         listing = client.orca(["orchestration", "worker-list"])
         workers = listing.get("workers")
         if not isinstance(workers, list):

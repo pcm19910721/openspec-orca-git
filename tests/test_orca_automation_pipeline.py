@@ -50,6 +50,8 @@ class FakeClient:
             return {"dispatch": {"id": "dispatch-%s" % number}, "worktree": {"id": "repo::/w%s" % number, "path": "/w%s" % number}}
         if command == "worker-release":
             return {"released": True}
+        if command == "dispatch-show":
+            raise CommandError("dispatch not visible", ("orca",) + tuple(args), 1)
         raise AssertionError(args)
 
 
@@ -165,6 +167,25 @@ class StructuredShowRaceClient(StructuredStartErrorClient):
                 "dispatchId": "dispatch-exact", "taskId": "orca-task-1", "runId": self.run_id,
                 "workerState": "succeeded", "resource": {"worktreeId": "repo::/exact"},
             }]}
+        return super().orca(args, timeout)
+
+
+class DispatchShowRecoveryClient(StartedButErroredClient):
+    def orca(self, args, timeout=None):
+        if args[1] == "dispatch-show":
+            self.calls.append(tuple(args))
+            return {"dispatch": {
+                "id": "dispatch-from-task", "run_id": self.run_id, "task_id": "orca-task-1",
+            }}
+        if args[1] == "worker-list":
+            self.calls.append(tuple(args))
+            return {"workers": []}
+        if args[1] == "worker-show":
+            self.calls.append(tuple(args))
+            return {
+                "worker": {"state": "succeeded"},
+                "worktree": {"id": "repo::/dispatch-show", "path": "/dispatch-show"},
+            }
         return super().orca(args, timeout)
 
 
@@ -323,6 +344,20 @@ class PipelineTests(unittest.TestCase):
             )
             self.assertTrue(report.ok)
             self.assertEqual(1, len([call for call in client.calls if call[1] == "worker-start"]))
+
+    def test_start_error_recovers_dispatch_from_task_before_worker_list(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "a.md"; source.write_text("A", encoding="utf-8")
+            client = DispatchShowRecoveryClient()
+            verified = []
+            report = execute_tasks(
+                client, (contract(source, "first"),), Path(folder),
+                gate_check=lambda _c, task, path: GateReport((task.allowed_files[0],), 1, (), ()),
+                on_verified=lambda task, path, wid, gate: verified.append((path, wid)),
+            )
+            self.assertTrue(report.ok)
+            self.assertEqual([("/dispatch-show", "repo::/dispatch-show")], verified)
+            self.assertFalse(any(call[1] == "worker-list" for call in client.calls))
 
 
 if __name__ == "__main__":
