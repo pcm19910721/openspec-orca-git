@@ -17,12 +17,25 @@ def task():
 
 
 class FakeClient:
-    def __init__(self, status=" M src/a.py\0", numstat="2\t1\tsrc/a.py\n", verify=True):
+    def __init__(
+        self, status=" M src/a.py\0", numstat="2\t1\tsrc/a.py\n", verify=True,
+        subject="", committed_paths="", committed_status="",
+    ):
         self.status, self.numstat, self.verify = status, numstat, verify
+        self.subject, self.committed_paths, self.committed_status = subject, committed_paths, committed_status
         self.commands = []
 
     def git(self, args, cwd=None):
-        output = self.status if args[0] == "status" else self.numstat
+        if args[0] == "status":
+            output = self.status
+        elif args[:3] == ["log", "-1", "--format=%s"]:
+            output = self.subject
+        elif args[:3] == ["diff-tree", "--no-commit-id", "--name-only"]:
+            output = self.committed_paths
+        elif args[:3] == ["diff-tree", "--no-commit-id", "--name-status"]:
+            output = self.committed_status
+        else:
+            output = self.numstat
         return subprocess.CompletedProcess([], 0, output, "")
 
     def run(self, argv, cwd=None):
@@ -53,6 +66,22 @@ class GateTests(unittest.TestCase):
         report = inspect_worktree(FakeClient(verify=False), task(), ".")
         self.assertFalse(report.ok)
         self.assertEqual(5, report.validations[0]["exitCode"])
+
+    def test_replays_gate_for_matching_clean_task_commit(self):
+        client = FakeClient(
+            status="", subject="task(sample-task): goal\n",
+            committed_paths="src/a.py\n", committed_status="M\tsrc/a.py\n",
+        )
+        report = inspect_worktree(client, task(), ".")
+        self.assertTrue(report.ok)
+        self.assertEqual(("src/a.py",), report.changed_files)
+        self.assertEqual(3, report.diff_lines)
+
+    def test_rejects_unrelated_clean_head(self):
+        client = FakeClient(status="", subject="unrelated commit\n", committed_paths="src/a.py\n")
+        report = inspect_worktree(client, task(), ".")
+        self.assertFalse(report.ok)
+        self.assertIn("no file changes", " ".join(report.errors))
 
 
 if __name__ == "__main__":

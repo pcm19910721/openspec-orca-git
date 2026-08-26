@@ -51,9 +51,28 @@ def _status_paths(output: str) -> Tuple[Tuple[str, str], ...]:
     return tuple(rows)
 
 
-def _diff_lines(client: ProcessClient, worktree: Path, untracked: Sequence[str]) -> Tuple[int, List[str]]:
+def _committed_rows(client: ProcessClient, task: TaskContract, worktree: Path) -> Tuple[Tuple[str, str], ...]:
+    expected = "task(%s): %s" % (task.task_id, " ".join(task.objective.split()))
+    subject = (client.git(["log", "-1", "--format=%s"], cwd=str(worktree)).stdout or "").strip()
+    if subject != expected:
+        return ()
+    names = tuple(
+        path.replace("\\", "/") for path in (
+            client.git(["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"], cwd=str(worktree)).stdout or ""
+        ).splitlines() if path
+    )
+    status = client.git(["diff-tree", "--no-commit-id", "--name-status", "-r", "HEAD"], cwd=str(worktree))
+    codes = [line.split("\t", 1)[0] for line in (status.stdout or "").splitlines() if line]
+    code = "R" if any(value.startswith(("R", "C")) for value in codes) else "M"
+    return tuple((code, path) for path in names)
+
+
+def _diff_lines(
+    client: ProcessClient, worktree: Path, untracked: Sequence[str], committed: bool = False,
+) -> Tuple[int, List[str]]:
     errors: List[str] = []
-    result = client.git(["diff", "HEAD", "--numstat", "--"], cwd=str(worktree))
+    argv = ["diff-tree", "--no-commit-id", "--numstat", "-r", "HEAD", "--"] if committed else ["diff", "HEAD", "--numstat", "--"]
+    result = client.git(argv, cwd=str(worktree))
     total = 0
     for row in (result.stdout or "").splitlines():
         parts = row.split("\t", 2)
@@ -82,6 +101,13 @@ def inspect_worktree(client: ProcessClient, task: TaskContract, worktree: str) -
     errors: List[str] = []
     status = client.git(["status", "--porcelain=v1", "-z", "--untracked-files=all"], cwd=str(root))
     rows = _status_paths(status.stdout or "")
+    committed = False
+    if not rows:
+        try:
+            rows = _committed_rows(client, task, root)
+            committed = bool(rows)
+        except CommandError as exc:
+            errors.append("cannot inspect worker HEAD: %s" % exc)
     changed = tuple(sorted({path for _, path in rows}))
     if not changed:
         errors.append("worker produced no file changes")
@@ -94,7 +120,7 @@ def inspect_worktree(client: ProcessClient, task: TaskContract, worktree: str) -
         errors.append("rename and copy operations are not authorized")
     untracked = [path for code, path in rows if code == "??"]
     try:
-        lines, line_errors = _diff_lines(client, root, untracked)
+        lines, line_errors = _diff_lines(client, root, untracked, committed=committed)
         errors.extend(line_errors)
     except CommandError as exc:
         lines = 0
