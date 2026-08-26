@@ -146,6 +146,7 @@ def execute_tasks(
 
     results: List[TaskExecution] = []
     orca_ids: Dict[str, str] = {}
+    run_suffix = "".join(char for char in run_id.lower() if char.isalnum())[-8:] or "run"
     for task in ordered:
         args = ["orchestration", "task-create", "--spec", task.source.read_text(encoding="utf-8")]
         dependencies = [orca_ids[item] for item in task.depends_on]
@@ -163,7 +164,7 @@ def execute_tasks(
         for attempt in range(1, max_attempts + 1):
             start_args = [
                 "orchestration", "worker-start", "--task", orca_task_id,
-                "--worktree", "new-child", "--name", "%s-a%s" % (task.task_id, attempt),
+                "--worktree", "new-child", "--name", "%s-%s-a%s" % (task.task_id, run_suffix, attempt),
                 "--agent", task.agent, "--setup", "run",
             ]
             if retry_of:

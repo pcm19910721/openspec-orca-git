@@ -18,16 +18,17 @@ def contract(source, task_id, deps=()):
 
 
 class FakeClient:
-    def __init__(self, outcome="succeeded"):
+    def __init__(self, outcome="succeeded", run_id="run-1"):
         self.calls = []
         self.outcome = outcome
+        self.run_id = run_id
         self.task_number = 0
 
     def orca(self, args, timeout=None):
         self.calls.append(tuple(args))
         command = args[1]
         if command == "run-create":
-            return {"run": {"id": "run-1"}}
+            return {"run": {"id": self.run_id}}
         if command == "task-create":
             self.task_number += 1
             return {"task": {"id": "orca-task-%s" % self.task_number}}
@@ -103,6 +104,21 @@ class PipelineTests(unittest.TestCase):
             )
             self.assertTrue(report.ok)
             self.assertEqual(2, client.release_attempts)
+
+    def test_worktree_name_is_unique_across_runs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "a.md"; source.write_text("A", encoding="utf-8")
+            names = []
+            for run_id in ("run_11111111", "run_22222222"):
+                client = FakeClient(run_id=run_id)
+                report = execute_tasks(
+                    client, (contract(source, "first"),), Path(folder),
+                    gate_check=lambda _c, task, path: GateReport((task.allowed_files[0],), 1, (), ()),
+                )
+                self.assertTrue(report.ok)
+                start = next(call for call in client.calls if call[1] == "worker-start")
+                names.append(start[start.index("--name") + 1])
+            self.assertNotEqual(names[0], names[1])
 
 
 if __name__ == "__main__":
