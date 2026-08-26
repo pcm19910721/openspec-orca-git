@@ -68,11 +68,11 @@
 
 ## Checklist
 
-- [ ] 1. **RED**：运行用户说明文本断言并取得预期非零退出码。
-- [ ] 2. **GREEN**：最小更新 README 和开发文档，使文本断言 Exit Code 0。
-- [ ] 3. **REFACTOR**：整理为一屏可读的通俗流程，保持模板测试 Exit Code 0。
-- [ ] 4. **SCOPE**：确认仅修改 3 个白名单文件且总 diff 不超过 300 行。
-- [ ] 5. **VERIFY**：运行机器合同列出的全部验证 argv 并取得 Exit Code 0。
+- [x] 1. **RED**：运行用户说明文本断言并取得预期非零退出码。
+- [x] 2. **GREEN**：最小更新 README 和开发文档，使文本断言 Exit Code 0。
+- [x] 3. **REFACTOR**：整理为一屏可读的通俗流程，保持模板测试 Exit Code 0。
+- [x] 4. **SCOPE**：确认仅修改 3 个白名单文件且总 diff 不超过 300 行。
+- [x] 5. **VERIFY**：运行机器合同列出的全部验证 argv 并取得 Exit Code 0。
 
 ## 自动化验证测试命令
 
@@ -83,8 +83,8 @@ py -3.14 -c "<执行机器合同中的用户说明文本断言>"
 ```
 
 - 预期退出码：非 0
-- 实际退出码：待执行
-- 失败摘要：待记录
+- 实际退出码：1
+- 失败摘要：README 和开发文档尚未包含新流程的必需说明，文本断言触发 `AssertionError`。
 
 ### 最终验证命令
 
@@ -95,11 +95,11 @@ openspec validate add-conversational-requirement-intake-gates --strict --no-inte
 ```
 
 - 所有命令预期退出码：0
-- 实际退出码与结果：待记录
+- 实际退出码与结果：三条命令均为 0；文本断言通过，模板测试 9 项通过，OpenSpec change 严格校验通过。
 
 ## 完成证据
 
-- 修改文件：待记录
-- diff 统计：待记录
-- 自动化验证：待记录
-- 遗留限制：待记录
+- 修改文件：`specs/active/requirement-intake-user-guide.md`、`README.md`、`docs/development/README.md`
+- diff 统计：3 个白名单文件，共 52 行（新增与删除合计）。
+- 自动化验证：机器合同 3 条 validation 均为 Exit Code 0；项目 `gate` 通过。
+- 遗留限制：本文只解释协作阶段，不改变 OpenSpec、Orca、Git 或 Worktree 的生命周期语义。
