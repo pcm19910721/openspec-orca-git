@@ -1,5 +1,7 @@
 # Task Spec: Orca worker-start 副作用对账
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：`worker-start` 返回非零但已经创建 Dispatch 时，按当前 `runId + taskId` 找回唯一的新 Dispatch，并继续等待或验收。

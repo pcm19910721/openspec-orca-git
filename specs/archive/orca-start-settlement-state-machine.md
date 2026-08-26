@@ -1,5 +1,7 @@
 # Task Spec: Orca 启动结算状态机
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：`worker-start` 非零时优先采用结构化回执中的精确 Dispatch；缺失时有界等待唯一 Run/Task 候选，并按 worker 状态继续或停止。

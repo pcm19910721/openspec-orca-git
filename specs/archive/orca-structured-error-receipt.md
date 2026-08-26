@@ -1,5 +1,7 @@
 # Task Spec: Orca 结构化错误回执
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：Orca CLI 返回非零时仍先解析 JSON 信封，并在异常对象中保留不截断的结构化恢复信息。
