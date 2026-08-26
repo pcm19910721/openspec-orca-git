@@ -1,5 +1,7 @@
 # Task Spec: 删除 Python Orca 生命周期实现
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：删除已禁用并缩小的 pipeline.py 与残余 fake lifecycle 测试文件。

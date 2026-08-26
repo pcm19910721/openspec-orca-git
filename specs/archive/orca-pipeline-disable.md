@@ -1,5 +1,7 @@
 # Task Spec: 禁用 Python Orca 生命周期 pipeline
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：永久禁用 pipeline 执行入口，使其不能创建、等待、重试或释放 Orca 资源。

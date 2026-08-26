@@ -1,5 +1,7 @@
 # Task Spec: Orca 原生生命周期规格模型
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：把当前未归档 change 的提案、设计和能力规范从 Python 生命周期调度器改为 Orca 原生资源模型加项目确定性门禁。
