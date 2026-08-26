@@ -69,9 +69,10 @@ class ReleaseRaceClient(FakeClient):
 
 
 class StartedButErroredClient(FakeClient):
-    def __init__(self, candidate_count=1):
+    def __init__(self, candidate_count=1, show_fails=False):
         super().__init__()
         self.candidate_count = candidate_count
+        self.show_fails = show_fails
 
     def orca(self, args, timeout=None):
         command = args[1]
@@ -86,15 +87,21 @@ class StartedButErroredClient(FakeClient):
                     "dispatchId": "dispatch-%s" % (number + 1),
                     "taskId": "orca-task-1", "runId": self.run_id,
                     "workerState": "succeeded", "dispatchStatus": "completed",
+                    "resource": {"worktreeId": "repo::/w1"},
                 }
                 for number in range(self.candidate_count)
             ]}
         if command == "worker-show":
             self.calls.append(tuple(args))
+            if self.show_fails:
+                raise CommandError("show race", ("orca",) + tuple(args), 1, "tab_not_found")
             return {
                 "worker": {"state": "succeeded", "worktree_id": "repo::/w1"},
                 "terminal": {"worktreeId": "repo::/w1", "worktreePath": "/w1"},
             }
+        if args[:2] == ["worktree", "show"]:
+            self.calls.append(tuple(args))
+            return {"worktree": {"id": "repo::/w1", "path": "/w1"}}
         return super().orca(args, timeout)
 
 
@@ -190,6 +197,21 @@ class PipelineTests(unittest.TestCase):
                     self.assertFalse(report.ok)
                     self.assertIn("no unique Dispatch", report.errors[0])
                     self.assertEqual(1, len([call for call in client.calls if call[1] == "worker-start"]))
+
+    def test_reconciliation_uses_exact_worktree_when_worker_show_races(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "a.md"; source.write_text("A", encoding="utf-8")
+            client = StartedButErroredClient(show_fails=True)
+            verified = []
+            report = execute_tasks(
+                client, (contract(source, "first"),), Path(folder),
+                gate_check=lambda _c, task, path: GateReport((task.allowed_files[0],), 1, (), ()),
+                on_verified=lambda task, path, wid, gate: verified.append((path, wid)),
+            )
+            self.assertTrue(report.ok)
+            self.assertEqual([("/w1", "repo::/w1")], verified)
+            show = next(call for call in client.calls if call[:2] == ("worktree", "show"))
+            self.assertIn("id:repo::/w1", show)
 
 
 if __name__ == "__main__":
