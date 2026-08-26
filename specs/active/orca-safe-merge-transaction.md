@@ -38,12 +38,14 @@
 
 ## Checklist
 
-- [ ] 1. **RED**：复现旧实现未预检冲突、未锁定父 HEAD、未验证 merge commit 的问题。
-- [ ] 2. **GREEN**：worker commit 后以 `merge-tree --write-tree` 预检，再在父 HEAD 未变化时合流。
-- [ ] 3. **REFACTOR**：合流后验证第一/第二父节点与干净工作区；冲突时父工作区保持不变。
-- [ ] 4. **SCOPE**：只修改两个白名单文件且总 diff 不超过 300 行。
-- [ ] 5. **VERIFY**：真实临时 Git 仓库测试、CLI 定向测试和严格 OpenSpec 校验 Exit Code 0。
+- [x] 1. **RED**：复现旧实现未预检冲突、未锁定父 HEAD、未验证 merge commit 的问题。
+- [x] 2. **GREEN**：worker commit 后以 `merge-tree --write-tree` 预检，再在父 HEAD 未变化时合流。
+- [x] 3. **REFACTOR**：合流后验证第一/第二父节点与干净工作区；冲突时父工作区保持不变。
+- [x] 4. **SCOPE**：只修改两个白名单文件且总 diff 不超过 300 行。
+- [x] 5. **VERIFY**：真实临时 Git 仓库测试、CLI 定向测试和严格 OpenSpec 校验 Exit Code 0。
 
 ## 验证证据
 
-- 待实施。
+- RED：fake 调用序列缺少冲突预检，真实冲突会把父工作区留在 `UU` 状态；目标测试 Exit Code 1。
+- GREEN/REFACTOR：worker commit 后运行 `merge-tree --write-tree`，再次锁定父 HEAD/状态；合流后验证两个父节点与干净工作区。
+- VERIFY：CLI 定向测试 6/6（含真实临时 Git 干净/冲突仓库）通过，严格 OpenSpec 校验通过，均 Exit Code 0。
