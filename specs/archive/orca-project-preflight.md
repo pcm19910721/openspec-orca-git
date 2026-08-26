@@ -1,5 +1,7 @@
 # Task Spec: Orca 项目确定性前置检查
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：将 preflight 缩减为 Task Spec/OpenSpec/workspace/Git 基线检查，不读取 Orca runtime。

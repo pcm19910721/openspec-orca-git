@@ -1,5 +1,7 @@
 # Task Spec: Orca 项目进程客户端收窄
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：让 client 只封装无 shell 的普通命令与 Git，不解析或调用 Orca 生命周期。

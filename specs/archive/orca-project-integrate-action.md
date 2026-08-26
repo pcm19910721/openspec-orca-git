@@ -1,5 +1,7 @@
 # Task Spec: Orca 项目 integrate 动作
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：将 actions 收敛为纯 Git/OpenSpec integrate，归档并严格校验后安全本地合流。
