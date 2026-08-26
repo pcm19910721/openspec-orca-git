@@ -16,9 +16,27 @@ def _parent_baseline(client: ProcessClient, parent_path: str) -> str:
     return parent_head
 
 
+def _task_message(task: TaskContract) -> str:
+    return "task(%s): %s" % (task.task_id, " ".join(task.objective.split()))
+
+
 def _commit_task(client: ProcessClient, task: TaskContract, worker_path: str) -> None:
+    message = _task_message(task)
+    status = client.git(
+        ["status", "--porcelain", "--untracked-files=all", "--"] + list(task.allowed_files),
+        cwd=worker_path,
+    )
+    if not (status.stdout or "").strip():
+        subject = (client.git(["log", "-1", "--format=%s"], cwd=worker_path).stdout or "").strip()
+        changed = {
+            path for path in (
+                client.git(["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"], cwd=worker_path).stdout or ""
+            ).splitlines() if path
+        }
+        if subject != message or not changed or not changed.issubset(set(task.allowed_files)):
+            raise CommandError("clean worker HEAD is not the expected task commit", ["git", "log", "-1"], 3, subject)
+        return
     client.git(["add", "--"] + list(task.allowed_files), cwd=worker_path)
-    message = "task(%s): %s" % (task.task_id, " ".join(task.objective.split()))
     client.git(["commit", "-m", message], cwd=worker_path)
 
 

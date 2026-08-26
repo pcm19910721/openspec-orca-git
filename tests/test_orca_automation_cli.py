@@ -19,6 +19,8 @@ class FakeClient:
         self.git_calls.append((tuple(args), str(cwd)))
         if args[:2] == ["status", "--porcelain=v1"]:
             return subprocess.CompletedProcess([], 0, " M src/a.py\0", "")
+        if args[:2] == ["status", "--porcelain"] and "--" in args:
+            return subprocess.CompletedProcess([], 0, " M src/a.py\n", "")
         if args[:1] == ["diff"]:
             return subprocess.CompletedProcess([], 0, "1\t0\tsrc/a.py\n", "")
         if args[:2] == ["branch", "--show-current"]:
@@ -140,6 +142,40 @@ class ActionAndCliTests(unittest.TestCase):
         self.assertEqual(("openspec", "validate", "--all", "--strict", "--no-interactive"), client.run_calls[1][0])
         flattened = [arg for call, _ in client.git_calls for arg in call]
         self.assertLess(flattened.index("archive change sample-change"), flattened.index("merge"))
+
+    def test_integrate_resumes_from_matching_task_commit(self):
+        class ResumeClient(FakeClient):
+            def git(self, args, cwd=None):
+                if args[:2] == ["status", "--porcelain"] and "--" in args:
+                    self.git_calls.append((tuple(args), str(cwd)))
+                    return subprocess.CompletedProcess([], 0, "", "")
+                if args[:3] == ["log", "-1", "--format=%s"]:
+                    self.git_calls.append((tuple(args), str(cwd)))
+                    return subprocess.CompletedProcess([], 0, "task(sample-task): goal\n", "")
+                if args[:2] == ["diff-tree", "--no-commit-id"]:
+                    self.git_calls.append((tuple(args), str(cwd)))
+                    return subprocess.CompletedProcess([], 0, "src/a.py\n", "")
+                if args[:1] == ["commit"] and "task(sample-task): goal" in args:
+                    raise AssertionError("task commit must not be repeated")
+                return super().git(args, cwd)
+
+        client = ResumeClient()
+        integrate_change(client, task(), "worker", "parent")
+        self.assertEqual(("openspec", "archive", "sample-change", "--yes"), client.run_calls[0][0])
+
+    def test_integrate_rejects_unrelated_clean_head(self):
+        class MismatchClient(FakeClient):
+            def git(self, args, cwd=None):
+                if args[:2] == ["status", "--porcelain"] and "--" in args:
+                    self.git_calls.append((tuple(args), str(cwd)))
+                    return subprocess.CompletedProcess([], 0, "", "")
+                if args[:3] == ["log", "-1", "--format=%s"]:
+                    self.git_calls.append((tuple(args), str(cwd)))
+                    return subprocess.CompletedProcess([], 0, "unrelated commit\n", "")
+                return super().git(args, cwd)
+
+        with self.assertRaises(CommandError):
+            integrate_change(MismatchClient(), task(), "worker", "parent")
 
 if __name__ == "__main__":
     unittest.main()
