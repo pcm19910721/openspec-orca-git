@@ -1,10 +1,12 @@
+import io
 import json
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
-from tools.orca_automation.__main__ import main
+from tools.orca_automation.__main__ import _emit, main
 from tools.orca_automation.actions import commit_and_merge, integrate_change
 from tools.orca_automation.client import CommandError, ProcessClient
 from tools.orca_automation.contract import TaskContract
@@ -48,6 +50,15 @@ def task(source=Path("task.md")):
 
 
 class ActionAndCliTests(unittest.TestCase):
+    def test_json_receipt_is_safe_on_gbk_console(self):
+        buffer = io.BytesIO()
+        stream = io.TextIOWrapper(buffer, encoding="gbk", errors="strict")
+        with redirect_stdout(stream):
+            _emit({"diagnostic": "✓ 完成"})
+        stream.flush()
+        receipt = json.loads(buffer.getvalue().decode("gbk"))
+        self.assertEqual("✓ 完成", receipt["diagnostic"])
+
     @staticmethod
     def _project(root):
         (root / "control").mkdir(); (root / "types").mkdir()

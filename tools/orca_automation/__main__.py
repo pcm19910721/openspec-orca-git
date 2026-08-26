@@ -37,7 +37,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _emit(payload: Dict[str, Any]) -> None:
-    print(json.dumps(payload, ensure_ascii=False, indent=2))
+    print(json.dumps(payload, ensure_ascii=True, indent=2))
 
 
 def _task_path(root: Path, value: str) -> str:
