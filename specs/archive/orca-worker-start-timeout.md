@@ -1,5 +1,7 @@
 # Task Spec: Orca worker-start 启动窗口
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：为 `worker-start` 同时设置 Orca 内部与外层进程的有界启动超时，避免 Dispatch 已创建却被 60 秒默认窗口误报失败。

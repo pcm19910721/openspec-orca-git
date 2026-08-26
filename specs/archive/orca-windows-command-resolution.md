@@ -1,5 +1,7 @@
 # Task Spec: Windows 项目命令解析
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：让确定性项目命令在 Windows 上通过 PATH 解析 npm `.CMD` shim，修复 `integrate` 无法启动 `openspec`。

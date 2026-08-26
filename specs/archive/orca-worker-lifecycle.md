@@ -1,5 +1,7 @@
 # Task Spec: Orca Worker 生命周期
 
+> 状态：已随 `add-orca-full-auto-pipeline` 完成合流并归档。
+
 ## 任务目标
 
 - **目标**：按拓扑顺序创建 Run/Task、启动隔离 worker、等待并释放。
