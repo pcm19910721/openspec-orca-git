@@ -25,3 +25,10 @@
   - `tools/check-project.ps1 -Root . -Json`：结构、OpenSpec 与 Orca 检查通过，Exit Code 0。
   - 真实 Orca 只读预检：按预期因缺少首个 Git commit 返回 Exit Code 2；前后 Run 均为 2 个且 ID 完全一致，证明未创建 Run。
   - 默认 `python` 为 3.8.6，旧合同内核全量测试不兼容；最低版本已如实改为 Python 3.10+，未把该失败冒充通过。
+
+## 5. 真实闭环加固
+
+- [ ] 5.1 在 Orca 非零退出时先解析并保留完整 JSON 回执，使启动阶段、Dispatch、effects 与 residualResources 可被确定性恢复。
+- [ ] 5.2 将 `worker-start` 恢复改为有界对账状态机：优先使用精确回执，其次等待唯一 Run/Task Dispatch，拒绝未知或歧义副作用且不重复启动。
+- [ ] 5.3 在父工作区变更前完成 worker commit 合流冲突预检，并验证 merge commit 父节点与最终干净状态。
+- [ ] 5.4 运行真实 Orca 成功闭环与受控失败闭环，记录 Run/Task/Dispatch、Exit Code、合流、清理和失败现场保留证据。

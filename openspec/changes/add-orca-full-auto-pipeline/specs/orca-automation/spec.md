@@ -37,6 +37,10 @@
 - **WHEN** worker 发送成功的 worker_done
 - **THEN** 系统进入独立验证而不是直接把任务标记为合流完成
 
+#### Scenario: Worker 启动回执失败但已有副作用
+- **WHEN** `worker-start` 返回非零但结构化回执或随后可见的 Run/Task 状态证明已经创建唯一 Dispatch
+- **THEN** 系统保留完整结构化诊断、接管该 Dispatch 并继续其实际状态，不得重复启动 worker；无法唯一确认时停止并保留现场
+
 ### Requirement: 独立门禁约束范围和验证
 coordinator MUST 在 worker worktree 中独立读取 Git 状态，确认所有修改都在 Allowed Files、实际修改不超过 3 个文件和 300 行，并逐条以参数数组直接执行验证命令；只有范围门禁和全部命令 Exit Code 0 时任务才可提交或合流。
 
@@ -58,3 +62,7 @@ coordinator MUST 在 worker worktree 中独立读取 Git 状态，确认所有�
 #### Scenario: 第三次尝试失败
 - **WHEN** 同一 Task 的第三次受监督尝试仍失败
 - **THEN** 系统停止重试、保留最后现场和全部诊断，不执行 reset、worktree 删除或远端推送
+
+#### Scenario: 合流存在冲突
+- **WHEN** 已验证 worker commit 与父分支无法干净合流
+- **THEN** 系统在修改父工作区前拒绝合流、保持父分支和工作树不变并保留 worker worktree
