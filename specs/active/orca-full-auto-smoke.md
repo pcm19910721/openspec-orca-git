@@ -55,10 +55,10 @@
 ## Checklist
 
 - [x] 1. **RED**：coordinator 确认证据文件尚不存在且验证命令返回非零退出码。
-- [ ] 2. **GREEN**：worker 仅创建允许的证据文件，写入 `ORCA_FULL_AUTO_SMOKE_OK`。
-- [ ] 3. **REFACTOR**：保持证据最小、事实化，不写入无法从当前 worktree 验证的运行标识。
-- [ ] 4. **SCOPE**：独立 gate 确认仅修改 1 个白名单文件且总 diff 不超过 300 行。
-- [ ] 5. **VERIFY**：自动化验证 Exit Code 0，随后由 coordinator 合流并清理 worker。
+- [x] 2. **GREEN**：worker 仅创建允许的证据文件，写入 `ORCA_FULL_AUTO_SMOKE_OK`。
+- [x] 3. **REFACTOR**：保持证据最小、事实化，不写入无法从当前 worktree 验证的运行标识。
+- [x] 4. **SCOPE**：独立 gate 确认仅修改 1 个白名单文件且总 diff 不超过 300 行。
+- [x] 5. **VERIFY**：自动化验证 Exit Code 0，随后由 coordinator 合流并清理 worker。
 
 ## Worker 交付要求
 

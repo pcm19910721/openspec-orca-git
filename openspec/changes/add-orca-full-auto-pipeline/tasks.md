@@ -31,4 +31,4 @@
 - [x] 5.1 修订 proposal、design 与能力增量，明确 Orca 独占 Run/Task/Dispatch/Worker/Terminal/Worktree 状态，项目不再实现对账、等待、重试、release 或恢复状态机。
 - [x] 5.2 更新根规则、控制清单和 operations/coordinator 指南，使 coordinator 在读取版本匹配技能后直接调用 Orca 公共命令。
 - [x] 5.3 将项目 CLI 收敛为确定性 `check`、`gate`、`integrate`，退役 `pipeline.py`、client 生命周期语义和 fake lifecycle 测试，同时保留合同、门禁、前置检查和安全合流价值。
-- [ ] 5.4 运行真实 Orca 成功闭环与受控失败闭环，记录完整 Run/Task/Dispatch/Worker/Worktree ID、Exit Code、commit/归档/合流/release/清理及失败现场恢复证据。
+- [x] 5.4 运行真实 Orca 成功闭环与受控失败闭环，记录完整 Run/Task/Dispatch/Worker/Worktree ID、Exit Code、commit/归档/合流/release/清理及失败现场恢复证据。
