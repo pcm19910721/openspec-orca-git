@@ -5,6 +5,7 @@
 - OpenSpec 定义需求和可观察行为；Task Spec/`types/` 定义本任务的强类型合同与 Scope Lock。
 - Orca 独占 Run、Task、Dispatch、Worker、Terminal、Worktree 的身份、状态、retry、release 和资源恢复。
 - 项目 `check`、`gate`、`integrate` 只负责确定性合同/基线、范围/测试和 Git/OpenSpec 合流门禁。
+- 项目不提供旧 pipeline 回退；生命周期恢复只能查询 Orca 原生资源、OpenSpec 与 Git。
 - Git 是 commit/merge 状态事实源。本地命令回执可保存为只读审计证据，但不得形成能驱动流程的 ledger。
 
 ## 启动与派发

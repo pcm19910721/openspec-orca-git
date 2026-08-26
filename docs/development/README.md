@@ -15,21 +15,9 @@
 
 自动化测试使用 `unittest`，临时文件固定建在仓库内的测试临时区域并在结束后删除。至少验证 dry-run、默认不覆盖、重复运行、非法目标、非法清单、根 AGENTS 单一真源和原地身份初始化。
 
-## 受监督执行合同开发
+## Orca 项目门禁开发
 
-合同内核使用 Python 标准库和冻结数据类。新增策略时保持函数无外部副作用，并按[动作边界](../architecture/supervised-execution-actions.md)提供单一输入/输出职责；文件系统解析、manifest 读取和未来外部系统连接只能放入 [`adapters/`](../../tools/supervised_execution/adapters/)，领域代码通过 [`ports.py`](../../tools/supervised_execution/ports.py) 声明依赖。状态变化必须调用 `transition_policy.transition_task`，不能由 worker 或适配器直接赋值。
-
-兼容模块只能重导出既有名称。新实现不得从 `models.py`、`validation.py`、`scope_lock.py`、`stop_policy.py` 或 `state_machine.py` 导入；应直接依赖对应细粒度动作。一个组合入口可以顺序调用多个纯动作，但不得把组合流程重新塞回单个动作，也不得让动作调用适配器。
-
-定向测试按策略拆分在 `tests/test_supervised_execution_*.py`。Scenario 与自动化入口的单一追踪表见 [change 测试追踪矩阵](../../openspec/changes/define-supervised-execution-contract/test-traceability.md)；追踪测试会拒绝缺少 Scenario、Requirement 或不存在测试方法的矩阵。
-
-提交完成证据前，先运行相关定向模块，再运行：
-
-```powershell
-python -m unittest discover -s tests -v
-openspec validate define-supervised-execution-contract --strict --no-interactive
-openspec validate --all --strict --no-interactive
-```
+`tools/orca_automation/` 只维护 `check`、`gate`、`integrate` 的确定性项目逻辑。新增规则必须绑定 Task Spec/OpenSpec/Git 或精确 worktree 验证，不得加入 Orca wait、retry、release、cleanup、资源映射或本地状态持久化。
 
 ## 评审清单
 
@@ -40,7 +28,5 @@ openspec validate --all --strict --no-interactive
 - PowerShell 参数与 Python CLI 是否一致？
 - 清单示例是否仍然脱敏且可通过校验？
 - 测试和 `openspec validate --all --strict --no-interactive` 是否通过？
-- 核心是否仍未导入 Git、Orca、`asyncio`、`subprocess`、`pathlib` 或 `project_template`，且规范动作未依赖兼容聚合外观？
-- manifest 适配器和 dry-run 是否仍然只读且不执行清单命令？
-- 规范和文档是否把 `PAUSED`、`ESCALATED`、`DONE` 明确描述为目标状态决策，而没有冒充外部状态已经改变？
-- 状态转换是否只生成 Audit Event，且没有把事件生成描述为已经完成外部持久化？
+- 项目 Orca CLI 是否仍只暴露 `check`、`gate`、`integrate`？
+- 实现是否未导入或调用 Orca 生命周期命令，且未增加本地 ledger、attempt、wait/retry/release/cleanup？

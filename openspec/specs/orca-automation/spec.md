@@ -28,7 +28,7 @@
 - **THEN** 新会话仅查询 Orca Run/Task/Dispatch/Worker/Worktree、OpenSpec 和 Git 决定下一动作
 
 ### Requirement: 项目工具只提供确定性 check gate integrate
-项目 CLI MUST 仅提供合同/OpenSpec/Git 基线 check、对精确 Orca worktree 的范围与测试 gate、以及 commit/OpenSpec archive/严格校验/本地安全合流 integrate；这些命令 MUST NOT 创建、等待、重试、释放或删除 Orca 资源。
+项目 CLI MUST 仅提供合同/OpenSpec/Git 基线 check、对精确 Orca worktree 的范围与测试 gate，以及 commit/OpenSpec archive/严格校验/本地安全合流 integrate；这些命令 MUST NOT 创建、等待、重试、释放或删除 Orca 资源。仓库 MUST NOT 保留另一套 Python Run/Task 状态机、attempt 计数、Dispatch/Terminal 映射、递归事件猜测、生命周期 ledger、恢复模型或可执行 pipeline/dry-run 回退入口。
 
 #### Scenario: Worker 自报成功
 - **WHEN** Orca 收到 worker_done
@@ -36,7 +36,11 @@
 
 #### Scenario: Gate 验证失败
 - **WHEN** worktree 越界、超过 3 文件/300 行或任一验证 argv Exit Code 非 0
-- **THEN** 项目拒绝 integrate 并保留全部 Orca 资源和 Git 现场
+- **THEN** 项目拒绝 integrate，并保持全部 Orca 资源、Git 现场和 OpenSpec archive 状态不变
+
+#### Scenario: 仓库不存在本地生命周期回退
+- **WHEN** 操作者检查项目 Python CLI、现行测试和运行文档
+- **THEN** 唯一项目 Orca 子命令为 check、gate、integrate，不存在 pipeline、supervised-execution dry-run、wait/retry/release/cleanup 或 lifecycle ledger 入口
 
 ### Requirement: 成功链路按事实源边界完成
 系统 MUST 按 OpenSpec/Task Spec、Orca 原生派发、worker_done、项目 gate、commit、OpenSpec archive、全量严格校验、本地 master 合流、worker-release、精确 worktree 清理的顺序完成；所有 Orca 操作 MUST 使用公共回执中的完整精确 ID。

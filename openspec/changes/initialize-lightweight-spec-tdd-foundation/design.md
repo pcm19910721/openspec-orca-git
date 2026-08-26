@@ -13,7 +13,7 @@
 **Non-Goals:**
 
 - 不实现调度器、代理角色、状态机或持久化。
-- 不删除现有 `tools/supervised_execution/`、OpenSpec change 或文档。
+- 已退役历史：本 change 实施时没有删除当时存在的 `tools/supervised_execution/`、对应 OpenSpec change 或文档；它们后来由 `retire-local-python-lifecycle` 退役，本句不构成现行保留要求。
 - 不执行 Git reset、提交、推送或依赖安装。
 
 ## Decisions

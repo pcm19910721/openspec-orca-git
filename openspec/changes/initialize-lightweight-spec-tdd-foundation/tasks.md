@@ -14,4 +14,4 @@
 
 - [x] 4.1 检查生成文件树与实际修改范围，运行 `openspec validate initialize-lightweight-spec-tdd-foundation --strict --no-interactive`、`openspec validate --all --strict --no-interactive` 和适用项目验证，记录每条命令退出码。
 
-完成证据（2026-08-26）：结构与模板检查退出码 0，模板包含 5 项 Checklist；change 严格校验退出码 0；全量 OpenSpec 严格校验退出码 0，3 项通过；`tools/check-project.ps1 -Root . -Json` 退出码 0；`py -3.14 -m unittest discover -s tests -v` 退出码 0，61 项通过。默认 `python` 指向 3.8.6，运行同一测试命令退出码 1，原因是既有 `tools/supervised_execution/revision_validation.py` 使用 Python 3.9+ 泛型注解；该兼容性问题在本 change 之前已存在且不属于本次文件初始化范围。
+完成证据（2026-08-26）：结构与模板检查退出码 0，模板包含 5 项 Checklist；change 严格校验退出码 0；全量 OpenSpec 严格校验退出码 0，3 项通过；`tools/check-project.ps1 -Root . -Json` 退出码 0；`py -3.14 -m unittest discover -s tests -v` 退出码 0，61 项通过。已退役历史：当时默认 `python` 指向 3.8.6，旧 `tools/supervised_execution/revision_validation.py` 触发了 Python 3.9+ 注解兼容问题；该 package 后由 `retire-local-python-lifecycle` 删除，此记录只保留当次验证事实，不是现行入口。

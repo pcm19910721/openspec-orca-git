@@ -23,7 +23,6 @@ CANONICAL_PROJECT_PATHS = (
     "control/README.md",
     "docs/README.md",
     "docs/architecture/README.md",
-    "docs/architecture/supervised-execution-actions.md",
     "docs/development/README.md",
     "docs/operations/README.md",
     "docs/operations/orca-lifecycle.md",

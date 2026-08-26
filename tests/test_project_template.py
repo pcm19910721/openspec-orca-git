@@ -100,6 +100,13 @@ class ProjectTemplateTests(unittest.TestCase):
             (target / "AGENTS.md").read_bytes(),
         )
         self.assertFalse((ROOT / "templates" / "project" / "AGENTS.md.template").exists())
+        self.assertNotIn(
+            "docs/architecture/supervised-execution-actions.md",
+            template.CANONICAL_PROJECT_PATHS,
+        )
+        self.assertFalse(
+            (target / "docs/architecture/supervised-execution-actions.md").exists()
+        )
 
     def test_agents_copy_preserves_crlf_bytes_and_is_idempotent(self):
         source = self.case / "source-agents.md"
