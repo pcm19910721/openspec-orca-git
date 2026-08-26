@@ -68,11 +68,11 @@
 
 ## Checklist
 
-- [ ] 1. **RED**：增加根规则合同测试并取得预期非零退出码。
-- [ ] 2. **GREEN**：最小更新根 `AGENTS.md`，使定向测试 Exit Code 0。
-- [ ] 3. **REFACTOR**：整理规则表达，保持定向测试和 AGENTS 字节复制测试 Exit Code 0。
-- [ ] 4. **SCOPE**：确认仅修改 3 个白名单文件且总 diff 不超过 300 行。
-- [ ] 5. **VERIFY**：运行机器合同列出的全部验证 argv 并取得 Exit Code 0。
+- [x] 1. **RED**：增加根规则合同测试并取得预期非零退出码。
+- [x] 2. **GREEN**：最小更新根 `AGENTS.md`，使定向测试 Exit Code 0。
+- [x] 3. **REFACTOR**：整理规则表达，保持定向测试和 AGENTS 字节复制测试 Exit Code 0。
+- [x] 4. **SCOPE**：确认仅修改 3 个白名单文件且总 diff 不超过 300 行。
+- [x] 5. **VERIFY**：运行机器合同列出的全部验证 argv 并取得 Exit Code 0。
 
 ## 自动化验证测试命令
 
@@ -83,8 +83,8 @@ py -3.14 -m unittest tests.test_requirement_intake_policy -v
 ```
 
 - 预期退出码：非 0
-- 实际退出码：待执行
-- 失败摘要：待记录
+- 实际退出码：1
+- 失败摘要：根 `AGENTS.md` 尚无需求讨论门禁，3 项合同测试出现 8 个断言失败和 1 个缺失标题错误。
 
 ### 最终验证命令
 
@@ -95,11 +95,11 @@ openspec validate add-conversational-requirement-intake-gates --strict --no-inte
 ```
 
 - 所有命令预期退出码：0
-- 实际退出码与结果：待记录
+- 实际退出码与结果：定向策略测试 3 项、模板测试 9 项和 change 严格校验均为 Exit Code 0。
 
 ## 完成证据
 
-- 修改文件：待记录
-- diff 统计：待记录
-- 自动化验证：待记录
-- 遗留限制：待记录
+- 修改文件：本 Task Spec、`AGENTS.md`、`tests/test_requirement_intake_policy.py`。
+- diff 统计：3 个白名单文件，新增 71 行、删除 12 行，总 diff 83 行。
+- 自动化验证：机器合同中的 3 条 argv 均 Exit Code 0；RED 命令 Exit Code 1。
+- 遗留限制：用户入口文档由后续独立 Task Spec 更新。
