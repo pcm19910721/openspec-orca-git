@@ -22,7 +22,7 @@
   "workspaceId": "project-root",
   "agent": "codex",
   "contractRefs": ["types/orca_task_contract.schema.json"],
-  "dependsOn": ["requirement-intake-agent-policy"],
+  "dependsOn": [],
   "allowedFiles": [
     "specs/active/requirement-intake-user-guide.md",
     "README.md",
